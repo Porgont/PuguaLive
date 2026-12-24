@@ -662,6 +662,7 @@ function onEvent(k,v){
   if(k==='messages')voice.reader.receive(v);
   if(k==='bili'&&bili&&(bili.mode!==v.mode||bili.room!==v.room))voice.reader.clear();
   stage.receive(k,v);output?.receive(k,v);
+  if(k==='messages'&&Array.isArray(v))evaluateEventRules(v);
   if(k==='messages'||k==='snapshot')showPortraitStats();
   if(k==='bili'){bili=v;showConnection()}
   if(k==='music'){music=v;showTrack()}
@@ -694,6 +695,87 @@ async function returnHome(e){
     return confirmAction('仍有未保存的更改','离开后可能丢失刚才的设置或素材。可以取消返回，在「…」中导出 JSON 备份。','仍然返回',go);
   }
   go();
+}
+/* ---------- 第一次打开引导 / 场景过渡 / 事件规则自动化 ---------- */
+const ONBOARD_KEY='pugua-live-onboarding-v1';
+const sceneTransitions=[['fade','淡入淡出（黑场）'],['flash','闪白'],['zoom','缩放柔焦'],['slide','横向滑屏'],['wipe','擦除'],['none','关闭过渡']];
+const ruleTriggers=[['chat','弹幕包含关键词'],['gift','收到礼物'],['follow','新增关注'],['enter','进入直播间'],['like','点赞'],['scene','场景切换']];
+const ruleActions=[['scene','切换到场景'],['toast','弹出提示'],['filter','屏蔽该关键词']];
+const ruleSeen=new Set(),ruleLastAt=new Map();
+function evaluateEventRules(rows){
+  const rules=Array.isArray(c?.eventRules)?c.eventRules:[];if(!rules.length)return;
+  const now=Date.now();
+  for(const row of rows){
+    if(!row)continue;
+    const type=row.type||'chat',key=String(row.id||row.time||row.uid||'')+':'+String(row.text||row.giftName||row.name||'').slice(0,60);
+    for(const rule of rules){
+      if(rule.enabled===false||rule.trigger==='scene')continue;
+      if(type!==rule.trigger)continue;
+      const hay=String(row.text||row.giftName||row.name||row.userName||'').toLowerCase();
+      if(rule.match&&!hay.includes(String(rule.match).toLowerCase()))continue;
+      const seenKey=(rule.id||rule.name)+'|'+key;if(ruleSeen.has(seenKey))continue;ruleSeen.add(seenKey);
+      if(ruleSeen.size>600)ruleSeen.delete(ruleSeen.values().next().value);
+      const last=ruleLastAt.get(rule.id)||0;if(rule.cooldown&&now-last<rule.cooldown*1000)continue;ruleLastAt.set(rule.id,now);
+      try{
+        if(rule.action==='scene'){const target=rule.value&&c.sceneBook?.some(e=>e.id===rule.value)?rule.value:null;if(target)setConfig(switchScene(c,target),{label:'事件规则 · '+rule.name})}
+        else if(rule.action==='toast')toast(rule.value||('触发规则：'+rule.name));
+        else if(rule.action==='filter'&&rule.value){const kw=rule.value.trim();if(kw&&!String(c.blocked||'').includes(kw))setConfig({blocked:(c.blocked?c.blocked+'\n':'')+kw},{label:'事件规则 · 屏蔽关键词'})}
+      }catch(err){console.warn('事件规则执行失败',err)}
+    }
+  }
+}
+function setupLiveExtras(){
+  const actions=$('.scene-actions');if(!actions)return;
+  if(!actions.querySelector('#liveTransBtn')){
+    const style=document.createElement('link');style.rel='stylesheet';style.href='./live-extras.css';document.head.append(style);
+    const b1=document.createElement('button');b1.type='button';b1.id='liveTransBtn';b1.className='btn linklike';b1.title='输出画面场景切换过渡';b1.textContent='过渡';
+    const b2=document.createElement('button');b2.type='button';b2.id='liveRulesBtn';b2.className='btn linklike';b2.title='事件规则自动化';b2.textContent='事件规则';
+    const b3=document.createElement('button');b3.type='button';b3.id='liveGuideBtn';b3.className='btn linklike';b3.title='重新查看第一次打开引导';b3.textContent='新手指引';
+    actions.prepend(b3);actions.prepend(b2);actions.prepend(b1);
+    b1.addEventListener('click',openTransitionDialog);b2.addEventListener('click',openRulesDialog);b3.addEventListener('click',()=>startOnboarding(true));
+  }
+  if(!localGet(ONBOARD_KEY))setTimeout(()=>startOnboarding(false),650);
+}
+function openTransitionDialog(){
+  dialog('场景切换过渡','<p class="live-extra-tip">输出画面和编辑器预览在切换场景时会播放所选过渡。过渡不会导入 OBS 的浏览器源之外的其他图层。</p><label class="live-extra-field"><span>过渡效果</span><select id="transKind">'+sceneTransitions.map(([v,t])=>'<option value="'+v+'"'+(c.sceneTransition===v?' selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="live-extra-field"><span>过渡时长</span><input id="transMs" type="range" min="100" max="2000" step="50" value="'+(c.sceneTransitionMs||450)+'"><output id="transMsOut">'+(c.sceneTransitionMs||450)+' ms</output></label><div class="live-extra-actions"><button type="button" class="btn primary" id="transSave">保存过渡</button></div>');
+  const ms=$('#transMs');ms.oninput=()=>{$('#transMsOut').textContent=ms.value+' ms'};
+  $('#transSave').onclick=()=>{setConfig({sceneTransition:$('#transKind').value,sceneTransitionMs:Number(ms.value)||450},{label:'场景切换过渡'});modal.close();toast('场景过渡已更新')};
+}
+function openRulesDialog(){
+  const draw=()=>{
+    const rules=c.eventRules||[];
+    dialog('事件规则自动化','<p class="live-extra-tip">当直播间事件满足关键词时自动执行动作。最多 24 条规则；同一事件只触发一次，并遵守冷却时间。</p><div id="ruleList" class="live-rule-list">'+(rules.length?rules.map(r=>'<div class="live-rule-row" data-id="'+r.id+'"><label class="live-rule-switch"><input type="checkbox" data-rr-enabled '+(r.enabled!==false?'checked':'')+'></label><div class="live-rule-copy"><b>'+esc(r.name)+'</b><span>'+esc((ruleTriggers.find(x=>x[0]===r.trigger)?.[1])||r.trigger)+(r.match?' · “'+esc(r.match)+'”':'')+' → '+esc((ruleActions.find(x=>x[0]===r.action)?.[1])||r.action)+(r.value?' · '+esc(r.value):'')+(r.cooldown?' · 冷却 '+r.cooldown+'s':'')+'</span></div><button type="button" class="btn linklike" data-rr-del>删除</button></div>').join(''):'<div class="live-rule-empty">还没有规则。先在下方创建一条：例如「弹幕包含 晚安 → 切换到 下播场景」。</div>')+'</div><div class="live-rule-form"><input id="rrName" placeholder="规则名称，如：晚安自动下播"><div class="live-rule-form-row"><select id="rrTrigger">'+ruleTriggers.filter(x=>x[0]!=='scene').map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select><input id="rrMatch" placeholder="关键词（留空=任意）"></div><div class="live-rule-form-row"><select id="rrAction">'+ruleActions.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select><select id="rrScene">'+c.sceneBook.map(e=>'<option value="'+e.id+'">'+esc(e.name)+'</option>').join('')+'</select></div><div class="live-rule-form-row"><input id="rrValue" placeholder="提示文案 / 关键词（动作需要时填）"><input id="rrCooldown" type="number" min="0" max="300" value="5" title="冷却秒数" style="max-width:110px"></div><button type="button" class="btn primary" id="rrAdd">＋ 添加规则</button></div>');
+    const list=$('#ruleList');
+    list.querySelectorAll('[data-rr-enabled]').forEach(cb=>cb.onchange=()=>{const id=cb.closest('[data-id]').dataset.id;setConfig({eventRules:(c.eventRules||[]).map(r=>r.id===id?{...r,enabled:cb.checked}:r)},{label:'事件规则开关'});});
+    list.querySelectorAll('[data-rr-del]').forEach(b=>b.onclick=()=>{const id=b.closest('[data-id]').dataset.id;setConfig({eventRules:(c.eventRules||[]).filter(r=>r.id!==id)},{label:'删除事件规则'});draw();});
+    $('#rrAction').onchange=()=>{$('#rrScene').style.display=$('#rrAction').value==='scene'?'':'none';$('#rrValue').style.display=$('#rrAction').value==='scene'?'none':''};
+    $('#rrAction').onchange();
+    $('#rrAdd').onclick=()=>{
+      const action=$('#rrAction').value,name=($('#rrName').value||'').trim()||('规则 '+((c.eventRules||[]).length+1));
+      const rule={id:'rule-'+Date.now().toString(36),enabled:true,name,trigger:$('#rrTrigger').value,match:$('#rrMatch').value.trim(),action,value:action==='scene'?$('#rrScene').value:$('#rrValue').value.trim(),cooldown:Math.max(0,Math.min(300,Number($('#rrCooldown').value)||0))};
+      if(action==='scene'&&!rule.value){put('#dialogError','请选择要切换到的场景');return}
+      setConfig({eventRules:[...(c.eventRules||[]),rule]},{label:'添加事件规则'});toast('已添加事件规则：'+name);draw();
+    };
+  };
+  draw();
+}
+const onboardingSteps=[
+  {title:'第 1 步 · 场景与画面布局',icon:'1',text:'欢迎使用蒲瓜牌直播工具！先选一个场景作为底子，再拖动画面里的组件调整位置；右侧「组件管理」可以显示/隐藏、改样式和图层顺序，改完会自动保存。',tip:'快捷键 1 / 2 / 3 切换内置场景，T 进入自由变换，R 显示标尺。'},
+  {title:'第 2 步 · 弹幕与互动消息',icon:'2',text:'在「弹幕 / 互动」设置里选择 B 站连接或本地演示数据；弹幕、礼物、关注会显示到对应的互动组件里，也可以开启朗读与展示数量。',tip:'首次接入请点右上角「接入指南」，里面有 B 站房间号和 OBS / 直播姬地址。'},
+  {title:'第 3 步 · 音乐同步',icon:'♫',text:'打开「音乐」页签并启用音乐组件，可以选择音乐平台、搜索歌曲或使用桌面识别；当前播放的歌曲名、歌手、封面、进度与歌词会同步显示在直播画面上。',tip:'歌词与专辑封面靠音乐监听同步；没有播放时可在音乐卡片里设置「暂无播放」占位文案。'},
+  {title:'第 4 步 · 场景过渡与事件规则',icon:'⚡',text:'「过渡」可设置切换场景时的淡入、闪白、缩放、滑屏、擦除效果；「事件规则」可让弹幕关键词自动切换场景、弹幕提示或屏蔽词，适合做自动下播和互动彩蛋。',tip:'过渡同时作用于编辑器预览和输出画面；事件规则可在场景切换面板上方随时修改。'},
+  {title:'第 5 步 · 开播与排错',icon:'▶',text:'完成设置后，保持工具运行，把输出地址填进 OBS 或 B 站直播姬的浏览器源。遇到问题先看右上角「接入指南」。现在可以开始你的第一场直播了！',tip:'设置只保存在本机；换电脑前建议在「…」中导出 JSON 备份。'}
+];
+function startOnboarding(reopen=false){
+  let step=0;
+  const paintStep=()=>{
+    const s=onboardingSteps[step],last=step===onboardingSteps.length-1;
+    dialog('第一次使用 · '+s.title,'<div class="onboard-box"><div class="onboard-badge">'+s.icon+'</div><div class="onboard-copy"><h3>'+s.title+'</h3><p>'+s.text+'</p><div class="onboard-tip">💡 '+s.tip+'</div></div><div class="onboard-dots">'+onboardingSteps.map((_,i)=>'<i class="'+(i===step?'on':'')+'"></i>').join('')+'</div><div class="onboard-actions"><button type="button" class="btn linklike" id="obSkip">跳过指引</button><span style="flex:1"></span>'+(step>0?'<button type="button" class="btn" id="obPrev">上一步</button>':'')+'<button type="button" class="btn primary" id="obNext">'+(last?'开始使用':'下一步')+'</button></div></div>','onboard-dialog');
+    $('#obSkip').onclick=()=>{localSet(ONBOARD_KEY,'1');modal.close()};
+    $('#obPrev')?.addEventListener('click',()=>{step--;paintStep()});
+    $('#obNext').onclick=()=>{if(last){localSet(ONBOARD_KEY,'1');modal.close();toast(reopen?'指引已关闭，继续直播吧':'设置会自动保存，开始直播吧！')}else{step++;paintStep()}};
+  };
+  paintStep();
 }
 async function boot(){
   try{
@@ -756,6 +838,7 @@ async function boot(){
       else if(target==='shortcuts')openKeys(dialog);
       else if(['design','music','danmu','media'].includes(target))navigate(target);
     }
+    setupLiveExtras();
     routeToTab();window.addEventListener('hashchange',routeToTab);
   }catch(e){
     if(e.status===401||e.status===403){pair();return}

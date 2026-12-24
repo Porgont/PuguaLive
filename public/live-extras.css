@@ -1,0 +1,26 @@
+
+/* 第一次打开引导 / 过渡 / 事件规则 */
+.onboard-box{display:grid;grid-template-columns:64px 1fr;gap:16px 18px;min-width:min(560px,78vw);align-items:start;padding:4px 2px}
+.onboard-badge{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;font-size:26px;font-weight:800;color:#fff;background:linear-gradient(135deg,#38bdf8,#6366f1);box-shadow:0 10px 24px rgba(56,189,248,.35)}
+.onboard-copy h3{margin:2px 0 8px;font-size:18px}
+.onboard-copy p{margin:0 0 12px;line-height:1.75;font-size:13.5px;opacity:.9}
+.onboard-tip{font-size:12.5px;line-height:1.6;padding:9px 11px;border-radius:9px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.28)}
+.onboard-dots{grid-column:1/-1;display:flex;gap:6px;justify-content:center;margin-top:4px}
+.onboard-dots i{width:7px;height:7px;border-radius:99px;background:rgba(128,145,180,.35);transition:.2s}
+.onboard-dots i.on{width:22px;background:#38bdf8}
+.onboard-actions{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:6px}
+.live-extra-tip{margin:0 0 12px;font-size:12.5px;line-height:1.65;opacity:.85}
+.live-extra-field{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:13px}
+.live-extra-field>span{flex:none;min-width:72px;opacity:.8}
+.live-extra-field select,.live-extra-field input[type=range]{flex:1;min-width:0}
+.live-extra-field output{flex:none;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.live-extra-actions{display:flex;justify-content:flex-end;margin-top:14px}
+.live-rule-list{display:flex;flex-direction:column;gap:7px;max-height:230px;overflow:auto;margin-bottom:12px}
+.live-rule-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;background:rgba(128,150,190,.1);border:1px solid rgba(128,150,190,.18)}
+.live-rule-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.live-rule-copy b{font-size:12.5px}
+.live-rule-copy span{font-size:11.5px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-rule-empty{padding:14px;border-radius:9px;text-align:center;font-size:12.5px;opacity:.75;border:1px dashed rgba(128,150,190,.35)}
+.live-rule-form{display:flex;flex-direction:column;gap:8px;padding-top:11px;border-top:1px solid rgba(128,150,190,.22)}
+.live-rule-form-row{display:flex;gap:8px}
+.live-rule-form input,.live-rule-form select{flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid rgba(128,150,190,.32);background:rgba(128,150,190,.1);color:inherit;font:inherit;font-size:12.5px}

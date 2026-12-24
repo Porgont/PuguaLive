@@ -480,7 +480,7 @@ export class Stage {
     container.replaceChildren(this.el);
     this.el.addEventListener('load',e=>{if(e.target.dataset?.artwork)refineArtwork(e.target)},true);
     this.state={messages:[],music:{track:null},bili:{mode:'idle'}};
-    this.rowTime=Date.now();this.delta=0;this.demoStart=Date.now()-72000;
+    this.rowTime=Date.now();this.delta=0;this.demoStart=Date.now()-72000;this.lastScene=null;
     this.suspended=false;this.hidden=false;
     this.isEditor=!parts&&typeof document!=='undefined'&&!document.body?.classList.contains('obs');
     this.observer=new ResizeObserver(()=>{if(!this.suspended)this.fit()});this.observer.observe(container);
@@ -545,6 +545,8 @@ export class Stage {
     const {layoutGuides,sceneBook,appearancePresets,groupPresets,...visibleState}=c;
     const key=JSON.stringify([visibleState,example]);if(key===this.key){this.c=c;return}
     this.key=key;
+    const sceneNow=c.currentScene||c.scene||'game';
+    const sceneChanged=this.lastScene!==null&&this.lastScene!==sceneNow;
     this.c=c;this.el.lang=c.language==='en'?'en':'zh-CN';this.example=example;
     const g=this.g=geometry(c), skin=skins[c.skin];
     this.el.className='live-stage'+(c.effects?' animate':'')+(c.skin==='night'?' night':'')+(g.portrait?' vertical':'')+(c.decor?' decorated':'');
@@ -559,6 +561,12 @@ export class Stage {
     };
     for(const [name,color] of Object.entries(paint))this.el.style.setProperty('--'+name,color);
     this.el.innerHTML=stageMarkup(c,g,example,this.parts,id=>this.visible(id));
+    if(sceneChanged&&c.sceneTransition&&c.sceneTransition!=='none'){
+      const mask=document.createElement('div');mask.className='scene-transition-mask trans-'+(c.sceneTransition||'fade');
+      mask.style.setProperty('--trans-ms',Math.max(100,Math.min(2000,Number(c.sceneTransitionMs)||450))+'ms');
+      this.el.append(mask);setTimeout(()=>mask.remove(),2400);
+    }
+    this.lastScene=sceneNow;
     const userCSS=buildUserCSS(c,this.parts);
     if(userCSS){
       const styleEl=document.createElement('style');

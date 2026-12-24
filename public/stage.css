@@ -517,3 +517,20 @@ body.obs .stage-host{position:fixed;inset:0}
 .live-stage .board-head .ico{width:26em;height:26em;flex:none}
 .live-stage .board-head b{font-family:var(--ws-font,inherit);font-size:24em;font-weight:var(--ws-weight,750);font-style:var(--ws-slant,normal);text-decoration-line:var(--ws-lines,none);letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-stage .board-body{flex:1;min-height:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;text-align:var(--ex-align,left);line-height:var(--ex-lh,1.55);letter-spacing:var(--ex-ls,0px);font-family:var(--ws-font,inherit);font-size:var(--ex-type,22em);color:var(--ex-ink,#17345e);font-weight:var(--ws-weight,500);font-style:var(--ws-slant,normal);text-decoration-line:var(--ws-lines,none)}
+
+
+/* 输出画面场景切换过渡 */
+.live-stage{position:relative}
+.scene-transition-mask{position:absolute;inset:0;z-index:99999;pointer-events:none;animation-duration:var(--trans-ms,450ms);animation-timing-function:ease;animation-fill-mode:both}
+.scene-transition-mask.trans-fade{background:#050914;animation-name:sceneFade}
+.scene-transition-mask.trans-flash{background:#fff;animation-name:sceneFlash}
+.scene-transition-mask.trans-zoom{background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.92),rgba(120,170,255,.35));backdrop-filter:blur(8px);animation-name:sceneZoom}
+.scene-transition-mask.trans-slide{background:linear-gradient(100deg,rgba(9,18,38,.96),rgba(38,88,180,.86));animation-name:sceneSlide}
+.scene-transition-mask.trans-wipe{background:linear-gradient(90deg,#0b1220 0 48%,#60a5fa 48% 52%,#0b1220 52%);animation-name:sceneWipe;transform-origin:left}
+@keyframes sceneFade{0%{opacity:1}100%{opacity:0}}
+@keyframes sceneFlash{0%{opacity:0}22%{opacity:.92}100%{opacity:0}}
+@keyframes sceneZoom{0%{opacity:.95;transform:scale(1.08)}100%{opacity:0;transform:scale(1)}}
+@keyframes sceneSlide{0%{opacity:.96;transform:translateX(-100%)}45%{opacity:.9;transform:translateX(0)}100%{opacity:0;transform:translateX(100%)}}
+@keyframes sceneWipe{0%{opacity:1;clip-path:inset(0 0 0 0)}100%{opacity:0;clip-path:inset(0 0 0 100%)}}
+@media (prefers-reduced-motion:reduce){.scene-transition-mask{animation-duration:1ms!important}}
+
