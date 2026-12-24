@@ -1,8 +1,8 @@
-# 蒲瓜牌直播工具 · Pugua Live（V4.3 独立版本线）
+# 蒲瓜牌直播工具 · Pugua Live（V4.4 独立版本线）
 
-> **版本线说明**：直播工具已从工具箱版本中拆出，使用独立版本文件 `src/live/version.json`，本地版停留在 **V4.3**；V4.4 之后工具箱的字体、PS 等改动不再改变直播版本号。网页版同步冻结在 V4.3，仅保留在线排版、试弹幕与预览，后续直播功能更新只随本地版独立版本线发布。
+> **版本线说明**：直播工具已从工具箱版本中拆出，使用独立版本文件 `src/live/version.json`，本地版当前为 **V4.4**；后续工具箱的字体、PS 等改动不再改变直播版本号。网页版同步冻结在 V4.3，仅保留在线排版、试弹幕与预览，后续直播功能更新只随本地版独立版本线发布。
 >
-> 标准独立包统一从独立 GitHub 仓库 [Porgont/PuguaLive](https://github.com/Porgont/PuguaLive/releases) 的 Releases 下载：[PuguaLive-4.3.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.3/PuguaLive-4.3.zip)（[Releases 页面](https://github.com/Porgont/PuguaLive/releases/latest)）。带当前场景、素材的定制 ZIP 仍由冻结网页在本机基于 `PuguaLive-4.3.zip` 生成。
+> 标准独立包统一从独立 GitHub 仓库 [Porgont/PuguaLive](https://github.com/Porgont/PuguaLive/releases) 的 Releases 下载：[PuguaLive-4.4.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.4/PuguaLive-4.4.zip)（[Releases 页面](https://github.com/Porgont/PuguaLive/releases/latest)）。带当前场景、素材的定制 ZIP 仍由冻结网页在本机基于 `PuguaLive-4.3.zip` 生成。
 
 ## V4.0–V4.1 架构与核心亮点
 
@@ -21,7 +21,7 @@
 
 ## 第一次开播
 
-1. **下载并解压。** 标准独立包从 [GitHub Releases](https://github.com/Porgont/PuguaLive/releases/latest) 下载（当前为 [PuguaLive-4.3.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.3/PuguaLive-4.3.zip)）；也可以在冻结网页右上角点「下载本地版」，在接入指南里勾选「带上所有场景、预设和素材」，由浏览器基于随网页冻结的 V4.3 包生成 `PuguaLive-4.3-我的场景.zip`，接着用刚才的设计。想从默认布局开始就不勾选素材选项。完整解压 ZIP，打开 `PuguaLive` 文件夹。含个人图片的压缩包请自己保管。已经有本地版时，可以从网页导出带图 JSON，再到本地版「场景设置 → … → 从 JSON 恢复配置」。
+1. **下载并解压。** 标准独立包从 [GitHub Releases](https://github.com/Porgont/PuguaLive/releases/latest) 下载（当前为 [PuguaLive-4.4.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.4/PuguaLive-4.4.zip)）；也可以在冻结网页右上角点「下载本地版」，在接入指南里勾选「带上所有场景、预设和素材」，由浏览器基于随网页冻结的 V4.3 包生成 `PuguaLive-4.3-我的场景.zip`，接着用刚才的设计。想从默认布局开始就不勾选素材选项。完整解压 ZIP，打开 `PuguaLive` 文件夹。含个人图片的压缩包请自己保管。已经有本地版时，可以从网页导出带图 JSON，再到本地版「场景设置 → … → 从 JSON 恢复配置」。
 2. **双击「蒲瓜牌直播工具.exe」。** Windows 10/11 x64 上使用 .NET Framework 4.8，包内已有 [Node.js 运行环境](docs/NODE.md)。系统默认浏览器会自动打开[本地控制台](http://127.0.0.1:17860/)。无需单独安装 Node.js 或保留命令窗口。
 3. **把画面加到直播软件。** 在本地版右上角点「复制链接」。这个只读链接和控制台地址不同，含访问密钥，请勿公开。按下面的方法粘贴，再对齐画面。
 
@@ -41,7 +41,7 @@
 
 - **收起或退出**　关掉控制台，直播画面继续运行。左键单击任务栏右下角的蒲瓜图标就能用默认浏览器重新打开控制台，找不到时先点「显示隐藏的图标」。要完全关闭，右击图标选「退出直播工具并停止服务」。下次启动后需重新连接弹幕和桌面播放器。
 - **更换浏览器**　可将本地控制台地址复制到其他浏览器打开。直播布局、素材和画面链接始终共用，主题和示例开关按浏览器分别保存。
-- **开机启动与更新**　开机启动默认关闭。勾选后，下次登录 Windows 时会自动启动到托盘。启动时默认每天最多查询一次直播工具独立版本线的 `version.json`（部署地址为 `https://cal.pugua.net/live/version.json`），只提示新版本，不会自动安装。可在「更新与帮助」里关闭或手动检查。直播工具的版本号、更新公告与工具箱分开维护；V4.3 之后的功能更新只发布在独立版本线与 [GitHub Releases](https://github.com/Porgont/PuguaLive/releases)。
+- **开机启动与更新**　开机启动默认关闭。勾选后，下次登录 Windows 时会自动启动到托盘。启动时默认每天最多查询一次直播工具独立版本线的 `version.json`（部署地址为 `https://cal.pugua.net/live/version.json`），只提示新版本，不会自动安装。可在「更新与帮助」里关闭或手动检查。直播工具的版本号、更新公告与工具箱分开维护；V4.4 之后的功能更新只发布在独立版本线与 [GitHub Releases](https://github.com/Porgont/PuguaLive/releases)。
 - **从旧版升级**　先停止旧版，V3.3 可双击旧目录内的 `stop.cmd`。使用开机启动时，搬动目录前先取消勾选。备份旧版整个 `data` 文件夹，完整解压全新默认包，**首次启动前把旧版 `data` 复制到新版 EXE 旁边**。这样可以保留配置、素材和画面链接。新包已有 `data` 时，请先分别备份，再用 JSON 导入需要的布局。不要混合覆盖文件。`data` 包含密钥，请勿分享。
 - **命令行备用方式**　双击 `app/start.cmd` 也可以启动浏览器控制台。这种方式需保留命令窗口，停止时用 Ctrl+C 或 `app/stop.cmd`。同一时间只需使用一种启动方式。
 
@@ -78,7 +78,7 @@
 
 ## 查看本地版更新公告
 
-滚到控制台最下方，点「更新公告」。旁边的版本号对应当前本地版（V4.3 独立版本线）。可按版本、日期或功能名搜索随包附带的记录。查看公告无需联网，也不会影响直播输出。
+滚到控制台最下方，点「更新公告」。旁边的版本号对应当前本地版（V4.4 独立版本线）。可按版本、日期或功能名搜索随包附带的记录。查看公告无需联网，也不会影响直播输出。
 
 直播公告由独立的 `src/live/updates.json`（近期记录）与 `src/live/updates-archive.json`（历史归档）提供，构建时内联进网页和桌面包；不再混入工具箱的 PS、字体等公告。
 

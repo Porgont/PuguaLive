@@ -2,12 +2,12 @@
 
 蒲瓜牌直播工具（Pugua Live）是一套面向 **哔哩哔哩（B站）直播** 与 **OBS / 直播姬透明浏览器源** 的直播画面工具：在网页上像做设计稿一样排版直播画面，在直播电脑上运行本地版接收真实弹幕、同步音乐歌词，并把实时画面交给 OBS 或 B站直播姬。
 
-当前版本：**本地版 V4.3**（独立版本线）。这里是它的独立仓库，包含完整源码、使用文档、更新公告和本地版发布包。
+当前版本：**本地版 V4.4**（独立版本线）。这里是它的独立仓库，包含完整源码、使用文档、更新公告和本地版发布包。
 
 ## 下载
 
 - 最新版：[Releases](https://github.com/Porgont/PuguaLive/releases/latest)
-- 当前版本 V4.3：[PuguaLive-4.3.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.3/PuguaLive-4.3.zip)（Windows x64 免安装，约 44 MB）
+- 当前版本 V4.4：[PuguaLive-4.4.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.4/PuguaLive-4.4.zip)（Windows x64 免安装，约 44 MB）
 - 网页版入口：[https://cal.pugua.net/live/](https://cal.pugua.net/live/)（已冻结在 V4.3，可在线排版、试弹幕与预览）
 
 > 自 V4.3 起，本地版使用独立版本线，不再跟随 Conium Acid 工具箱版本号；后续直播工具的功能更新只在本仓库发布。
@@ -54,7 +54,7 @@
 
 ## 快速开始
 
-1. **下载并解压**：从 [Releases](https://github.com/Porgont/PuguaLive/releases/latest) 下载 `PuguaLive-4.3.zip`，完整解压到有写入权限的目录。
+1. **下载并解压**：从 [Releases](https://github.com/Porgont/PuguaLive/releases/latest) 下载 `PuguaLive-4.4.zip`，完整解压到有写入权限的目录。
 2. **启动本地版**：打开解压后的 `PuguaLive` 文件夹，双击 `蒲瓜牌直播工具.exe`。运行环境已随包附带，无需单独安装 Node.js；系统默认浏览器会自动打开本地控制台（`http://127.0.0.1:17860/`）。
 3. **在控制台编排画面**：
    - 在「场景编辑 → 组件」里添加或隐藏弹幕列表、互动卡片、全屏弹幕、公告板、倒计时等组件；
@@ -79,7 +79,7 @@
 ## 版本线与更新公告
 
 - 当前版本见 [`version.json`](version.json)，近期更新公告见 [`updates.json`](updates.json)，更早历史见 [`updates-archive.json`](updates-archive.json)。
-- 下一版本只会因直播工具自身的改动而发布，编号从现有 V4.3 往后递增（如 V4.4、V4.5）。
+- 下一版本只会因直播工具自身的改动而发布，编号从现有 V4.4 往后递增（如 V4.5、V4.6）。
 - 本地版会在启动时按设置检查更新，只提示新版本，不会自动安装；也可以手动从 Releases 下载新版压缩包。
 
 ## 源码结构

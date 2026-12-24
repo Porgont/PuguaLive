@@ -2087,7 +2087,67 @@ globalThis.caEnglish={
   "背景图不透明度": "Background opacity",
   "文字蒙层": "Text scrim",
   "直接用 CSS 微调当前场景的任意组件。仅作用于直播画面，支持导出与独立 HTML。": "Fine-tune any component in this scene with CSS. Scoped to the live stage and included in exports and standalone HTML.",
-  "自动限定在直播画面（.live-stage）内，不影响控制台界面。已自动过滤 @import 和外部 url()，并随当前场景保存。": "Automatically scoped to the live stage (.live-stage) without affecting the console. @import and external url() are stripped, and rules save with this scene."
+  "自动限定在直播画面（.live-stage）内，不影响控制台界面。已自动过滤 @import 和外部 url()，并随当前场景保存。": "Automatically scoped to the live stage (.live-stage) without affecting the console. @import and external url() are stripped, and rules save with this scene.",
+  "输出画面场景切换过渡": "Output scene transition",
+  "事件规则自动化": "Event rule automation",
+  "重新查看第一次打开引导": "Replay first-run guide",
+  "过渡": "Transition",
+  "事件规则": "Event rules",
+  "新手指引": "Quick guide",
+  "场景切换过渡": "Scene transition",
+  "输出画面和编辑器预览在切换场景时会播放所选过渡。过渡不会导入 OBS 的浏览器源之外的其他图层。": "The selected transition plays in the output and editor preview when switching scenes. It does not affect layers outside the OBS browser source.",
+  "过渡效果": "Transition",
+  "过渡时长": "Duration",
+  "保存过渡": "Save transition",
+  "场景过渡已更新": "Scene transition updated",
+  "淡入淡出（黑场）": "Fade (black)",
+  "闪白": "Flash",
+  "缩放柔焦": "Zoom blur",
+  "横向滑屏": "Slide",
+  "擦除": "Wipe",
+  "关闭过渡": "Off",
+  "弹幕包含关键词": "Chat contains keyword",
+  "收到礼物": "Gift received",
+  "新增关注": "New follower",
+  "进入直播间": "Viewer enters",
+  "点赞": "Like",
+  "场景切换": "Scene switch",
+  "切换到场景": "Switch scene",
+  "弹出提示": "Show toast",
+  "屏蔽该关键词": "Block keyword",
+  "当直播间事件满足关键词时自动执行动作。最多 24 条规则；同一事件只触发一次，并遵守冷却时间。": "Automatically run actions when live events match a keyword. Up to 24 rules; each event fires once and respects the cooldown.",
+  "还没有规则。先在下方创建一条：例如「弹幕包含 晚安 → 切换到 下播场景」。": "No rules yet. Create one below, for example: chat contains \"good night\" → switch to the ending scene.",
+  "规则名称，如：晚安自动下播": "Rule name, e.g. Goodnight → end scene",
+  "关键词（留空=任意）": "Keyword (blank = any)",
+  "提示文案 / 关键词（动作需要时填）": "Toast text / keyword (if needed)",
+  "冷却秒数": "Cooldown seconds",
+  "＋ 添加规则": "+ Add rule",
+  "请选择要切换到的场景": "Choose a scene to switch to",
+  "事件规则开关": "Toggle event rule",
+  "删除事件规则": "Delete event rule",
+  "添加事件规则": "Add event rule",
+  "第一次使用": "First-run guide",
+  "第 1 步 · 场景与画面布局": "Step 1 · Scene & layout",
+  "第 2 步 · 弹幕与互动消息": "Step 2 · Chat & interactions",
+  "第 3 步 · 音乐同步": "Step 3 · Music sync",
+  "第 4 步 · 场景过渡与事件规则": "Step 4 · Transitions & event rules",
+  "第 5 步 · 开播与排错": "Step 5 · Go live & troubleshoot",
+  "跳过指引": "Skip guide",
+  "上一步": "Back",
+  "下一步": "Next",
+  "开始使用": "Get started",
+  "指引已关闭，继续直播吧": "Guide closed. Ready to go live.",
+  "设置会自动保存，开始直播吧！": "Settings are saved automatically. Ready to go live!",
+  "欢迎使用蒲瓜牌直播工具！先选一个场景作为底子，再拖动画面里的组件调整位置；右侧「组件管理」可以显示/隐藏、改样式和图层顺序，改完会自动保存。": "Welcome to Pugua Live! Pick a scene as your base, then drag components on the stage to position them. Component Manager on the right shows/hides layers, edits styles and changes order; changes save automatically.",
+  "快捷键 1 / 2 / 3 切换内置场景，T 进入自由变换，R 显示标尺。": "Press 1 / 2 / 3 to switch built-in scenes, T for Free Transform and R for rulers.",
+  "在「弹幕 / 互动」设置里选择 B 站连接或本地演示数据；弹幕、礼物、关注会显示到对应的互动组件里，也可以开启朗读与展示数量。": "Choose a Bilibili connection or local demo data in Chat / Interactions. Chat, gifts and follows appear in the matching interaction layers, and you can enable speech and display counts.",
+  "首次接入请点右上角「接入指南」，里面有 B 站房间号和 OBS / 直播姬地址。": "For first-time setup, open Connection Guide in the top-right corner for the Bilibili room number and OBS / Livehime address.",
+  "打开「音乐」页签并启用音乐组件，可以选择音乐平台、搜索歌曲或使用桌面识别；当前播放的歌曲名、歌手、封面、进度与歌词会同步显示在直播画面上。": "Open the Music tab and enable a music layer. Choose a platform, search songs or use desktop detection; the current title, artist, cover, progress and lyrics sync to the live stage.",
+  "歌词与专辑封面靠音乐监听同步；没有播放时可在音乐卡片里设置「暂无播放」占位文案。": "Lyrics and album art sync through music monitoring. When nothing is playing, set a \"Nothing playing\" placeholder in the music card.",
+  "「过渡」可设置切换场景时的淡入、闪白、缩放、滑屏、擦除效果；「事件规则」可让弹幕关键词自动切换场景、弹幕提示或屏蔽词，适合做自动下播和互动彩蛋。": "Transition sets fade, flash, zoom, slide or wipe effects when switching scenes. Event rules can switch scenes, show a toast or block words from chat keywords — useful for auto-ending and interactive easter eggs.",
+  "过渡同时作用于编辑器预览和输出画面；事件规则可在场景切换面板上方随时修改。": "Transitions apply to both editor preview and output; event rules can be edited anytime above the scene switching panel.",
+  "完成设置后，保持工具运行，把输出地址填进 OBS 或 B 站直播姬的浏览器源。遇到问题先看右上角「接入指南」。现在可以开始你的第一场直播了！": "When you're ready, keep this tool running and paste the output URL into an OBS or Bilibili Livehime browser source. Check Connection Guide in the top-right if anything goes wrong. You're ready for your first stream!",
+  "设置只保存在本机；换电脑前建议在「…」中导出 JSON 备份。": "Settings stay on this computer. Before switching computers, export a JSON backup from the \"…\" menu."
 };
 // Dynamic labels with numbers, layer names and status values.
 globalThis.caPhrases=[(word,t,s)=>{
@@ -2138,5 +2198,10 @@ globalThis.caPhrases=[(word,t,s)=>{
   if(m=word.match(/^(.+)(背景|内容|色值|数值)$/))return t(m[1])+' '+({背景:'background',内容:'content',色值:'hex color',数值:'value'})[m[2]];
   if(m=word.match(/^(多选|选择|显示|隐藏|锁定|解锁|复制|移除|更换|重置|加入一个独立的|添加|收藏|取消收藏|上移|下移|设置|试播|接收)(.+)$/))return ({多选:'Add to selection',选择:'Select',显示:'Show',隐藏:'Hide',锁定:'Lock',解锁:'Unlock',复制:'Copy',移除:'Remove',更换:'Replace',重置:'Reset',加入一个独立的:'Add a separate layer for',添加:'Add',收藏:'Favorite',取消收藏:'Unfavorite',上移:'Move up',下移:'Move down',设置:'Edit',试播:'Preview',接收:'Receive'})[m[1]]+' '+t(m[2]);
   if(m=word.match(/^(.+)（(\d+ .*?)）$/))return t(m[1])+' ('+m[2]+')';
+  if(m=word.match(/^冷却 (\d+)s$/))return m[1]+' s cooldown';
+  if(m=word.match(/^规则 (\d+)$/))return 'Rule '+m[1];
+  if(word.startsWith('已添加事件规则：'))return 'Event rule added: '+t(word.slice('已添加事件规则：'.length));
+  if(word.startsWith('触发规则：'))return 'Rule triggered: '+t(word.slice('触发规则：'.length));
+  if(word.startsWith('事件规则 · '))return 'Event rule · '+t(word.slice('事件规则 · '.length));
   if(word.includes(' · '))return word.split(' · ').map(t).join(' · ');
 }];

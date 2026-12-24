@@ -1,5 +1,23 @@
 [
   {
+    "version": "4.4",
+    "date": "2026-12-25",
+    "title": "蒲瓜牌直播工具 V4.4：首次打开引导、场景切换过渡与事件规则",
+    "notes": [
+      "首次打开 5 步引导：场景布局、弹幕互动、音乐同步、场景过渡与事件规则、开播排错；完成后自动记住，可在场景操作栏点「新手指引」重新查看。",
+      "输出画面与预览的场景切换过渡：可选淡入淡出（黑场）、闪白、缩放柔焦、横向滑屏、擦除或关闭，时长 100–2000ms；在场景操作栏「过渡」随时调整。",
+      "事件规则自动化：按弹幕关键词、礼物、关注、进入直播间、点赞触发，自动切换场景、弹出提示或屏蔽关键词；支持启用开关、冷却时间与去重，最多 24 条规则。",
+      "新增文案同步补齐英文翻译，英文界面可直接使用引导、过渡与规则设置。"
+    ],
+    "en": [
+      "Pugua Live V4.4: First-Run Guide, Scene Transitions and Event Rules",
+      "First-run 5-step guide covering scene layout, chat interactions, music sync, transitions and event rules, and going live/troubleshooting; completion is remembered, and Quick guide in the scene action bar reopens it anytime.",
+      "Scene transitions in output and preview: Fade (black), Flash, Zoom blur, Slide, Wipe or Off, with 100–2000 ms duration, adjustable from Transition in the scene action bar.",
+      "Event rule automation: trigger on chat keyword, gift, follow, viewer enter or like, then switch scenes, show a toast or block a keyword; supports enable toggles, cooldowns, deduplication and up to 24 rules.",
+      "English translations added for all new strings, so the first-run guide, transitions and rules can be used in the English interface."
+    ]
+  },
+  {
     "version": "4.3",
     "date": "2026-12-24",
     "title": "蒲瓜牌直播工具 V4.3：独立版本线与直播工作流增强",
