@@ -1,5 +1,5 @@
 // Native Windows 10/11 launcher. The Node child is private to this application.
-// The tray hosts the service. The default browser displays the controls.
+// The WebView2 window and the default browser share the tray's service.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -22,6 +22,7 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Conium Acid")]
 [assembly: AssemblyCopyright("Commanded by Conium Acid, Created by Chat GPT 6.3 Astra")]
 [assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("4.5.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace PuguaLive {
@@ -55,6 +56,13 @@ namespace PuguaLive {
                     value >= 1024 && value <= 65535 ? value : 17860;
             }
         }
+        // Keep the two managed WebView2 assemblies beside the private runtime.
+        internal static Assembly ResolveWebView(object sender, ResolveEventArgs args) {
+            var name = new AssemblyName(args.Name).Name;
+            if (name != "Microsoft.Web.WebView2.Core" && name != "Microsoft.Web.WebView2.WinForms") return null;
+            string path = Path.Combine(Runtime, name + ".dll");
+            return File.Exists(path) ? Assembly.LoadFrom(path) : null;
+        }
         [STAThread]
         static int Main(string[] args) {
             bool silent = args.Contains("--tray"), stop = args.Contains("--exit");
@@ -76,6 +84,7 @@ namespace PuguaLive {
                             return 2;
                         }
                         Directory.CreateDirectory(Data);
+                        AppDomain.CurrentDomain.AssemblyResolve += ResolveWebView;
                         Application.EnableVisualStyles();
                         Application.SetCompatibleTextRenderingDefault(false);
                         using (var host = new TrayHost(Port, silent, show, quit)) {
@@ -130,7 +139,7 @@ namespace PuguaLive {
             using (var client = new HttpClient(transport)) {
                 client.Timeout = TimeSpan.FromSeconds(12);
                 client.MaxResponseContentBufferSize = 4096;
-                return Parse(await client.GetByteArrayAsync("https://cal.pugua.net/live/version.json"));
+                return Parse(await client.GetByteArrayAsync("https://cal.pugua.net/live/downloads/version.json"));
             }
         }
     }

@@ -1,5 +1,23 @@
 [
   {
+    "version": "4.5",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.5 · 独立控制台",
+    "notes": [
+      "双击启动器默认打开 WebView2 独立窗口。单击托盘图标或再次启动会回到同一窗口，右击可选「用浏览器打开控制台」。",
+      "「分离输出」现在是「复制链接」旁的独立按钮，点开直接勾选组件，可单独输出弹幕、提醒或歌词。",
+      "点关闭按钮时可最小化到托盘、关闭控制台并停止本地服务，或取消。直播中建议最小化，恢复后保留当前编辑状态。",
+      "窗口隐藏或最小化时暂停预览绘制，OBS 和直播姬输出继续运行。仅托盘启动时按需加载窗口，缺少 WebView2 运行时自动改用浏览器。"
+    ],
+    "en": [
+      "Pugua Live V4.5 · Standalone console",
+      "The launcher opens a WebView2 window by default. Click the tray icon or relaunch to restore it. Right-click to open the same console in your browser.",
+      "Select Separate outputs next to Copy link to choose individual components for OBS, such as chat, alerts or lyrics.",
+      "When closing, minimize to the tray to stay live, stop the console and local service, or cancel. Restoring the window preserves your editing session.",
+      "Hidden and minimized windows pause preview rendering, keeping the OBS output live. Tray-only startup loads the editor on demand. The default browser takes over if WebView2 is unavailable."
+    ]
+  },
+  {
     "version": "4.4",
     "date": "2026-12-25",
     "title": "蒲瓜牌直播工具 V4.4：首次打开引导、场景切换过渡与事件规则",

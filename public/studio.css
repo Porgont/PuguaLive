@@ -849,6 +849,27 @@ div.source-options p{display:grid;grid-template-columns:74px 1fr}
  .copy-group .btn.primary{padding-inline:6px;font-size:12px}.copy-group .drop{width:24px}
 }
 @media(max-width:345px){.tool-heading{gap:4px}.toolbox-back{padding-inline:4px}.bar .brand h1{font-size:14px}}
+/* Keep component output visible next to the full-scene copy action. */
+.mast-actions .split-output{flex:none;color:var(--blue);border-color:var(--blue-line);background:var(--blue-tint);min-height:39px;padding-inline:12px;margin-left:6px}
+.mast-actions .split-output:hover:not(:disabled){border-color:var(--blue)}
+.split-output+.copy-group{margin-left:3px;flex:none}
+@container live-bar (max-width:1510px){.split-output+.copy-group .obs-name{display:none}}
+@container live-bar (max-width:1170px){
+ .mast-actions .split-output,.split-output+.copy-group .btn.primary{padding-inline:9px;font-size:13px}
+ .mast-actions .split-output .ico,.split-output+.copy-group .primary .ico{display:none}
+}
+@media(max-width:760px){
+ .mast-actions:has(.split-output) :is(.saved,.bar-sep){display:none}
+ .mast-actions .split-output{font-size:13px;min-height:34px;padding-inline:8px;margin-left:3px}
+ .split-output .ico{display:none}
+}
+@media(max-width:530px){
+ .mast-actions .split-output,.split-output+.copy-group .btn.primary{font-size:12px;min-height:34px;padding-inline:6px}
+ .split-output+.copy-group .primary .ico{display:none}
+ .bar:has(.split-output) .brand img{display:none}
+ html:lang(en) .mast-actions .split-output{white-space:normal;line-height:1.1;max-width:74px}
+}
+@media(max-width:430px){.bar:has(.split-output) .brand h1{font-size:13px;white-space:normal;max-width:5em}}
 /* The toolbar follows the actual width of the preview on short and ultra-wide displays. */
 @media(min-width:931px){
  .bar{width:min(max(1140px,var(--limit)),100% - 2 * var(--rim));gap:clamp(14px,1.35vw,26px);container:live-bar / inline-size}

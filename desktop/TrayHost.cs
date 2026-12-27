@@ -18,7 +18,8 @@ namespace PuguaLive {
         readonly Icon logo = Icon.ExtractAssociatedIcon(Program.Executable);
         readonly ToolStripMenuItem startup, updates, lan, check;
         readonly EventWaitHandle showEvent, quitEvent;
-        bool closing, online, checking, background;
+        bool closing, online, checking, background, browserPending, browserFallback;
+        ConsoleWindow window;
         internal int Result { get; private set; }
 
         static ToolStripMenuItem Item(ToolStrip container, string label, Action action) {
@@ -29,7 +30,7 @@ namespace PuguaLive {
             container.Items.Add(item);
             return item;
         }
-        internal static void BindBrowserClick(NotifyIcon icon, Action open) {
+        internal static void BindConsoleClick(NotifyIcon icon, Action open) {
             // Activate on the first release. A fast second click must not open
             // a second tab, even if the shell delivers two single clicks.
             var lastClick = new System.Diagnostics.Stopwatch();
@@ -55,6 +56,7 @@ namespace PuguaLive {
             menu.ShowImageMargin = true;
             var heading = Item(menu, Program.Name + "   V" + version, null);
             heading.Enabled = false;
+            Item(menu, "打开独立控制台", OpenConsole).Font = new Font(menu.Font, FontStyle.Bold);
             Item(menu, "用浏览器打开控制台", OpenBrowser);
             menu.Items.Add(new ToolStripSeparator());
             startup = Item(menu, "开机启动，收起到托盘", () => {
@@ -82,12 +84,12 @@ namespace PuguaLive {
             menu.Opening += (s,e) => RefreshMenu();
             RefreshMenu();
             tray = new NotifyIcon { Icon = logo, Text = Program.Name + " · 正在启动", ContextMenuStrip = menu, Visible = true };
-            BindBrowserClick(tray, OpenBrowser);
-            tray.BalloonTipClicked += (s,e) => { if (online) OpenBrowser(); };
+            BindConsoleClick(tray, OpenConsole);
+            tray.BalloonTipClicked += (s,e) => { if (online) OpenConsole(); };
             events.Tick += (_,e) => {
                 if (quitEvent.WaitOne(0)) { ExitThread(); return; }
                 if (!online) return;
-                if (showEvent.WaitOne(0)) OpenBrowser();
+                if (showEvent.WaitOne(0)) OpenConsole();
             };
             events.Start();
             dispatch.BeginInvoke((Action)Start);
@@ -118,13 +120,36 @@ namespace PuguaLive {
                 }
                 online = true;
                 tray.Text = Program.Name + " V" + version + " · 单击打开控制台，右击设置";
-                if (!background) OpenBrowser();
+                if (browserPending) OpenBrowser();
+                else if (!background) OpenConsole();
                 if (!prefs.skipUpdateCheck) CheckUpdate(false);
             } catch (Exception e) { if (!closing) Fail("启动失败。\n" + e.Message); }
         }
+        void OpenConsole() {
+            if (closing) return;
+            background = browserPending = false;
+            if (!online) return;
+            if (browserFallback) { OpenBrowser(); return; }
+            try {
+                if (window == null || window.IsDisposed) {
+                    window = new ConsoleWindow(service.Address, logo, version, ExitThread, Fallback);
+                }
+                window.ShowConsole();
+            } catch { Fallback(); }
+        }
+        void Fallback() {
+            if (closing || browserFallback) return;
+            browserFallback = true;
+            var open = window == null || window.Visible;
+            window?.Dispose();
+            window = null;
+            Hint("WebView2 不可用，已改用默认浏览器。安装或修复 Microsoft Edge WebView2 运行时后可重启使用独立窗口。");
+            if (open) OpenBrowser();
+        }
         void OpenBrowser() {
             if (closing) return;
-            background = false; // Also honor a click while the service is starting.
+            background = false;
+            browserPending = !online;
             if (!online) return;
             try { Program.Shell(service.Address); }
             catch { Program.Warn("请在浏览器地址栏打开\n" + service.Address); }
@@ -161,13 +186,14 @@ namespace PuguaLive {
             closing = true;
             events.Stop();
             tray.Visible = false;
+            window?.Dispose();
             service.Dispose();
             base.ExitThreadCore();
         }
         protected override void Dispose(bool disposing) {
             if (disposing) {
                 closing = true;
-                events.Dispose(); tray.Dispose(); menu.Dispose();
+                window?.Dispose(); events.Dispose(); tray.Dispose(); menu.Dispose();
                 service.Dispose(); logo?.Dispose(); dispatch.Dispose();
             }
             base.Dispose(disposing);

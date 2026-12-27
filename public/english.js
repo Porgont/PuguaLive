@@ -406,7 +406,7 @@ globalThis.caEnglish={
   "切换深浅外观": "Switch light or dark mode",
   "OBS/B站直播姬 接入指南": "OBS / Bilibili Live setup guide",
   "复制 OBS/B站直播姬 链接": "Copy OBS / Bilibili Live link",
-  "分离输出与接入指南": "Separate outputs and setup guide",
+  "单独输出弹幕、提醒、歌词等组件": "Output individual components such as chat, alerts or lyrics",
   "编辑历史": "Edit history",
   "撤销 (Ctrl + Z)": "Undo (Ctrl + Z)",
   "重做 (Ctrl + Shift + Z)": "Redo (Ctrl + Shift + Z)",

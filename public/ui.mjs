@@ -280,7 +280,8 @@ export function shell(conn) {
     <div class="saved" id="saved" role="status">${icon(conn.draft?'check':'cloud',18)}<span>同步中</span></div>
     <span class="bar-sep"></span><button type="button" class="tool lang-toggle" title="Switch to English" aria-label="Switch to English" lang="en">EN</button>${tool('theme','moon','切换深浅外观') }${tool('help','help','OBS/B站直播姬 接入指南')}
     ${conn.draft?`<div class="copy-group"><a class="btn primary" href="${LIVE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" title="下载本地版（GitHub Releases 直链）" aria-label="下载本地版（GitHub Releases 直链）" style="text-decoration:none">${icon('monitor',17)}<span>下载本地版</span></a><button type="button" data-act="more" class="drop" title="导入与导出" aria-label="导入与导出">${chevron()}</button></div>`:
-    `<div class="copy-group"><button type="button" data-act="copy" aria-label="复制 OBS/B站直播姬 链接" title="复制 OBS/B站直播姬 链接" class="btn primary">${icon('copy',17)}<span>复制<span class="obs-name"> OBS/B站直播姬 </span> 链接</span></button><button type="button" data-act="outputs" class="drop" title="分离输出与接入指南" aria-label="分离输出与接入指南">${chevron()}</button></div>`}
+    `<button type="button" data-act="outputs" data-tab="custom" class="btn secondary split-output" aria-haspopup="dialog" title="单独输出弹幕、提醒、歌词等组件">${icon('layers',17)}<span>分离输出</span></button>
+     <div class="copy-group"><button type="button" data-act="copy" aria-label="复制 OBS/B站直播姬 链接" title="复制 OBS/B站直播姬 链接" class="btn primary">${icon('copy',17)}<span>复制<span class="obs-name"> OBS/B站直播姬 </span> 链接</span></button></div>`}
    </div></div></header>
   <div class="mobile-view-tabs" role="tablist" aria-label="移动端视图切换">
     <button type="button" data-act="mobileView" data-item="preview" aria-pressed="true">${icon('monitor',16)}<span>预览</span></button>
