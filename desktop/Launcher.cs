@@ -22,13 +22,13 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Conium Acid")]
 [assembly: AssemblyCopyright("Commanded by Conium Acid, Created by Chat GPT 6.3 Astra")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("4.5.1.0")]
+[assembly: AssemblyFileVersion("4.6.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace PuguaLive {
     internal static class Program {
         internal const string Name = "蒲瓜牌直播工具";
-        internal const string Download = "https://cal.pugua.net/live/#update";
+        internal const string Download = "https://github.com/Porgont/PuguaLive/releases/latest";
         internal const string Home = "https://cal.pugua.net/";
         internal static readonly string Root = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
         internal static readonly string AppDir = Path.Combine(Root, "app");
@@ -89,6 +89,7 @@ namespace PuguaLive {
                         Application.SetCompatibleTextRenderingDefault(false);
                         using (var host = new TrayHost(Port, silent, show, quit)) {
                             Application.Run(host);
+                            if (host.ResetRequested) return LocalReset.Run();
                             return host.Result;
                         }
                     } finally { mutex.ReleaseMutex(); }

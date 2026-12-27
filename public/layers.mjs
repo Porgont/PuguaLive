@@ -435,10 +435,11 @@ function cardSection(c,kind,rank,id){
   const active=Object.hasOwn(cardNames,kind)?kind:'message';
   const opt=c.cardOptions[active],name=cardNames[active];
   const choices=(prop,txt,values)=>`<label class="field">${label(txt)}<div class="select-box"><select data-card-option="${prop}">${values.map(([v,txt])=>`<option value="${v}" ${opt[prop]===v?'selected':''}>${txt}</option>`).join('')}</select>${chevron()}</div></label>`;
+  const glyphs={message:'chat',gift:'gift',guard:'crown',sc:'star',follow:'heart'};
   const filters=Object.entries(cardNames).map(([type,text])=>
-    `<label class="layer-check"><input type="checkbox" data-card-on="${type}" ${c.cardOptions[type].on?'checked':''}>${text}</label>`).join('');
+    `<label class="card-filter">${icon(glyphs[type],19)}<span>${text}</span><input type="checkbox" data-card-on="${type}" ${c.cardOptions[type].on?'checked':''}></label>`).join('');
   const main=`<div class="parts-heading"><b>显示的消息类型</b></div>
-    <div class="ws-pair card-filters">${filters}</div>
+    <div class="card-filters" role="group" aria-label="显示的消息类型">${filters}</div>
     <p class="note">可同时勾选多类消息，切换下方标签分别调整每种消息的停留时间、动画、提示音和外观。</p>`+
     segments('alertKind',Object.entries(cardNames),active,true,'event-tabs')+
     `<label class="toggle-line"><span>显示${name}</span><span class="switch"><input type="checkbox" role="switch" data-card-option="on" ${opt.on?'checked':''}><i></i></span></label>`+

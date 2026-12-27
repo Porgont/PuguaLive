@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.WinForms;
 namespace PuguaLive {
     // The tray owns the Node service. There is only one editor per instance,
     // including while it is hidden, so restoring it keeps the undo stack.
-    internal sealed class ConsoleWindow : Form {
+    internal sealed partial class ConsoleWindow : Form {
         readonly Uri home;
         readonly Action quit, fallback;
         readonly Label status;
@@ -43,7 +43,7 @@ namespace PuguaLive {
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized) WindowState = lastState;
             Activate();
-            view?.Focus();
+            if (roomSelected) roomView?.Focus(); else view?.Focus();
         }
         protected override async void OnShown(EventArgs e) {
             base.OnShown(e);
@@ -81,21 +81,21 @@ namespace PuguaLive {
             if (!removed) return args;
             return output.Length == 0 || string.IsNullOrWhiteSpace(output.ToString()) ? null : output.ToString();
         }
-        async Task<CoreWebView2Environment> CreateEnvironment(string profile) {
+        async Task<CoreWebView2Environment> CreateEnvironment(string profile, bool room = false) {
+            var options = new CoreWebView2EnvironmentOptions();
+            if (room) options.AreBrowserExtensionsEnabled = true;
             if (softwareRendering) {
-                var options = new CoreWebView2EnvironmentOptions {
-                    AdditionalBrowserArguments = "--disable-gpu --disable-gpu-compositing"
-                };
+                options.AdditionalBrowserArguments = "--disable-gpu --disable-gpu-compositing";
                 return await CoreWebView2Environment.CreateAsync(null, profile, options);
             }
             const string key = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
             string inherited = Environment.GetEnvironmentVariable(key);
             string local = AutoRenderingArguments(inherited);
-            if (local == inherited) return await CoreWebView2Environment.CreateAsync(null, profile);
+            if (local == inherited) return await CoreWebView2Environment.CreateAsync(null, profile, options);
             // WebView2 appends inherited flags to its options. Limit the change
             // to this process while creating the environment, even on failure.
             Environment.SetEnvironmentVariable(key, local, EnvironmentVariableTarget.Process);
-            try { return await CoreWebView2Environment.CreateAsync(null, profile); }
+            try { return await CoreWebView2Environment.CreateAsync(null, profile, options); }
             finally { Environment.SetEnvironmentVariable(key, inherited, EnvironmentVariableTarget.Process); }
         }
         async Task LoadEditor() {
@@ -112,6 +112,8 @@ namespace PuguaLive {
             var core = web.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
+            await BindRoomControls(core);
+            if (IsDisposed || Disposing) return;
             core.NavigationStarting += (sender, args) => {
                 Uri target;
                 if (Uri.TryCreate(args.Uri, UriKind.Absolute, out target) &&
@@ -158,7 +160,9 @@ namespace PuguaLive {
             if (view == null || view.IsDisposed) return;
             // WebView2 propagates this to document.hidden. The editor already
             // pauses the preview and progress timers without suspending OBS.
-            view.Visible = Visible && WindowState != FormWindowState.Minimized;
+            bool shown = Visible && WindowState != FormWindowState.Minimized;
+            view.Visible = shown && !roomSelected;
+            if (roomView != null && !roomView.IsDisposed) roomView.Visible = shown && roomSelected;
         }
         protected override void OnVisibleChanged(EventArgs e) {
             base.OnVisibleChanged(e);

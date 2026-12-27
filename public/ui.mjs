@@ -120,14 +120,17 @@ function supplementSteps(local){
   </ol>
   <p class="note">看到「网页补收中」就接通了。只统计额外收到的新弹幕，补收 0 条也可能正常。刷新直播页后，再点一次「转发此房间」。</p>`;
 }
-function supplementSection(local){
+function supplementSection(local,embedded=false){
   if(!local)return `<details class="source-options supplement-intro"><summary>网页补收 · 减少漏弹幕</summary><p class="note">房间号漏收时，可从同一直播间的网页聊天区补充弹幕，同时保留礼物等互动。</p>${supplementSteps(false)}</details>`;
   return `<section id="chatSupplement" tabindex="-1" aria-labelledby="supplementTitle">
     <div class="supplement-heading"><h3 id="supplementTitle">${icon('signal',18)}<span>网页补收 · 减少漏弹幕</span></h3>
       <span id="supplementState"></span></div>
     <p id="supplementNote" role="status"></p>
-    ${sourceHelp('supplement')}
-    ${supplementSteps(true)}
+    ${embedded?`<div class="room-embed">
+      <p>在内置直播间补收聊天区里的新弹幕，保留房间号连接的礼物等互动。</p>
+      ${btn('embeddedSupplement','btv','打开直播间并补收','primary full','打开直播间并补收','disabled')}
+      <details class="source-options"><summary>使用 Edge 或 Chrome 扩展</summary>${supplementSteps(true)}</details>
+    </div>`:sourceHelp('supplement')+supplementSteps(true)}
   </section>`;
 }
 export function connectPane(c,area,mode,bili,conn,voice=''){
@@ -144,26 +147,34 @@ export function connectPane(c,area,mode,bili,conn,voice=''){
       ${btn('obs','signal','下载本地版','secondary full')}</div>`;
   }else{
     const open=mode==='open',relay=mode==='relay';
+    const embedded=!!(globalThis.puguaRoomHost&&conn.local&&conn.relay&&!conn.publicMode);
     body=`<div class="status-box"><div class="status-line" id="connectionState"></div><p id="connectionNote" role="status"></p><p id="reception" hidden></p><p id="portraitStats" translate="no" hidden></p></div>
       ${segments('biliMode',[['public','房间号'],['relay','网页转发'],['open','开放平台']],mode,true)}
-      ${sourceHelp(mode)}
+      ${relay&&embedded?'':sourceHelp(mode)}
       ${open?`${conn.hasCredentials?'':`${field('appId','项目 ID','','App ID') }
         ${field('bkey','开发密钥 ID','','Access Key ID','password')}
         ${field('secret','开发密钥','','Access Key Secret','password')}`}
         <label class="field">${label('主播身份码','<a href="https://play-live.bilibili.com/" rel="noreferrer" target="_blank">去获取 ↗</a>') }
         ${input('code','','在直播互动应用中心获取','password')}</label>
         ${tip('使用直播开放平台的项目和开发密钥。只在本机或 HTTPS 站点输入，网页不会把密钥写入配置文件。')}`:
-        `${relay?field('room','限定房间号（可留空）',bili.mode===mode?bili.room||'':'','留空时跟随你选择的第一个房间'):
+        `${relay?field('room',embedded?'B 站直播间':'限定房间号（可留空）',bili.mode===mode?bili.room||'':'',embedded?'房间号或 live.bilibili.com 链接':'留空时跟随你选择的第一个房间'):
          `<div class="field">${label('<label for="room">B 站直播间</label>',conn.relay?btn('jumpSupplement','signal','漏弹幕？试试网页补收','linklike supplement-jump','漏弹幕？试试网页补收','aria-controls="chatSupplement"'):'')}
          ${input('room',bili.mode===mode?bili.room||'':'','房间号或 live.bilibili.com 链接')}</div>`}
-         ${relay?`${tip('想看完整昵称，可先在浏览器中登录 B 站。刷新直播页后请重新点「转发此房间」。')}
+         ${relay&&embedded?`<div class="room-embed">
+           ${btn('embeddedRelay','btv','打开直播间并转发','primary full')}
+           <p>内置转发已就绪，无需安装扩展或复制转发码。打开直播间后，展开聊天区即可切回控制台。</p>
+           <p class="note">只转发新弹幕，礼物、上舰等互动请用房间号连接。需要完整昵称时，可在内置直播间登录 B 站。</p>
+           <details class="source-options"><summary>使用 Edge 或 Chrome 扩展</summary>
+             ${btn('showRelay','link','安装步骤和转发码','secondary full')}
+             ${btn('connect','copy','接收并复制转发码','secondary full')}
+           </details></div>`:relay?`${tip('想看完整昵称，可先在浏览器中登录 B 站。刷新直播页后请重新点「转发此房间」。')}
           ${conn.publicMode?btn('devices','link','管理直播电脑','secondary full'):conn.relay?btn('showRelay','link','安装步骤和转发码','secondary full'):tip('请在直播电脑上打开本地控制台获取转发码。')}`:
            `<label class="checkline"><input type="checkbox" id="history" checked>连接时显示最近的弹幕</label>
             ${conn.roomBrowser?`<label class="checkline"><input type="checkbox" id="roomPage" checked>实时连接不可用时启用独立浏览器</label>
               ${tip('自动用临时、静音的 Edge 或 Chrome 读取该房间的公开聊天。无需扩展，不使用你的登录信息，断开后关闭。')}`:
               tip('优先连接实时弹幕。若平台未提供实时连接，每 5 秒检查一次近期记录，部分房间可能返回空列表。')}`}`}
-      <div class="pair actions">${btn('connect','signal',relay?(conn.relay?'接收并复制转发码':'接收转发'):'连接直播间','primary') }${btn('disconnect','','断开','secondary')}</div>
-      ${mode==='public'?supplementSection(!!conn.relay):''}
+      <div class="${relay&&embedded?'':'pair '}actions">${relay&&embedded?'':btn('connect','signal',relay?(conn.relay?'接收并复制转发码':'接收转发'):'连接直播间','primary')}${btn('disconnect','','断开',relay&&embedded?'secondary full':'secondary')}</div>
+      ${mode==='public'?supplementSection(!!conn.relay,embedded):''}
       ${mode==='public'?btn('useRelay','link','改用网页转发','secondary full','改用网页转发','hidden'):''}
       ${mode==='public'?`<details class="source-options source-extra"><summary>房间号还有哪些补收方式？</summary>
         ${sourceHelp('recent',true)}${conn.roomBrowser?sourceHelp('page',true):''}

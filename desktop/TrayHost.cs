@@ -21,6 +21,8 @@ namespace PuguaLive {
         bool closing, online, checking, background, browserPending, browserFallback;
         ConsoleWindow window;
         internal int Result { get; private set; }
+        internal bool ResetRequested { get; private set; }
+        ToolStripMenuItem releaseLink;
 
         static ToolStripMenuItem Item(ToolStrip container, string label, Action action) {
             var item = new ToolStripMenuItem(label);
@@ -80,6 +82,7 @@ namespace PuguaLive {
             });
             Item(menu, "打开配置与素材文件夹", () => Program.Shell(Program.Data));
             var tools = Item(menu, "更新与帮助", null);
+            releaseLink = Item(tools.DropDown, "查看更新（GitHub）…", () => External(Program.Download));
             check = Item(tools.DropDown, "检查更新…", () => CheckUpdate(true));
             updates = Item(tools.DropDown, "自动检查更新", () => {
                 prefs.skipUpdateCheck = !prefs.skipUpdateCheck;
@@ -87,6 +90,7 @@ namespace PuguaLive {
                 if (!prefs.skipUpdateCheck) CheckUpdate(false);
             });
             Item(tools.DropDown, "打开工具箱首页", () => Program.Shell(Program.Home));
+            Item(menu, "清除数据…", RequestReset);
             menu.Items.Add(new ToolStripSeparator());
             Item(menu, "退出直播工具并停止服务", ExitThread);
             menu.Opening += (s,e) => RefreshMenu();
@@ -167,6 +171,17 @@ namespace PuguaLive {
             if (closing) return;
             try { Program.Shell(address); } catch { Hint("请检查系统默认浏览器。"); }
         }
+        void RequestReset() {
+            if (closing || !online) return;
+            var answer = MessageBox.Show(
+                "确定要清除本机这份直播工具的数据吗？\n\n" +
+                "将停止直播工具并退出，清除场景、素材、配置、配对信息和内置直播间的登录状态。原有输出链接需要重新配置。\n\n" +
+                "请先备份需要的素材和配置。不会清除外部浏览器的数据。\n" + Program.Data,
+                "清除数据并退出", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes || closing) return;
+            ResetRequested = true;
+            ExitThread();
+        }
         async void CheckUpdate(bool manual) {
             if (checking || closing) return;
             var delta = DateTime.UtcNow.Ticks - prefs.checkedUtc;
@@ -178,13 +193,13 @@ namespace PuguaLive {
                 var latest = await Release.Latest();
                 if (closing) return;
                 bool upgrade = latest > version;
-                check.Text = upgrade ? "发现 V" + latest + "，查看更新…" : "检查更新…";
+                releaseLink.Text = upgrade ? "发现 V" + latest + "，查看更新（GitHub）…" : "查看更新（GitHub）…";
                 if (!manual) {
                     if (upgrade) Hint("发现新版本 V" + latest + "。可在「更新与帮助」中查看，当前直播不受影响。");
                     return;
                 }
                 if (!upgrade) { Program.Warn("当前已是最新版本 V" + version + "。"); return; }
-                if (MessageBox.Show("新版本 V" + latest + " 已发布。\n结束直播并退出后再更新，请保留原有 data 文件夹。\n现在打开下载页？",
+                if (MessageBox.Show("新版本 V" + latest + " 已发布。\n结束直播并退出后再更新，请保留原有 data 文件夹。\n现在打开 GitHub 发布页？",
                         Program.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     External(Program.Download);
             } catch { if (manual && !closing) Program.Warn("暂时无法连接更新服务。当前版本可以继续使用。"); }

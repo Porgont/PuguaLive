@@ -1,5 +1,25 @@
 [
   {
+    "version": "4.6",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.6 · 控制台内置直播间与分步引导",
+    "notes": [
+      "独立控制台打开「弹幕连接 → 网页转发」，填入 B 站房间号或链接，点「打开直播间并转发」。聊天区展开后可切回控制台，无需另开 Edge 或复制转发码。内置直播间默认静音。",
+      "想同时接收礼物和上舰提醒，先用「房间号」连接，再点「打开直播间并补收」。用外部浏览器的用户仍可使用原来的转发扩展。",
+      "新手指引会自动切换到当前操作区，压暗周围内容。可随时跳过，也可以从场景切换区重新打开。",
+      "互动卡片的五种消息类型改成整行可勾选，选中的项目有独立底色和勾选标记。",
+      "托盘「查看更新」直接打开 GitHub 发布页。右键菜单新增「清除数据」，默认不确认。确认后工具会停止服务并退出，清除本地配置、素材和内置登录状态。"
+    ],
+    "en": [
+      "Pugua Live V4.6 · Built-in live room and guided setup",
+      "Open Chat connection → Web relay, enter a Bilibili room ID or URL and open the built-in room. Leave chat expanded and return to the console. It starts muted and requires no external extension or relay code.",
+      "For gifts and memberships, connect by Room ID first, then open the room to supplement chat. External browser extensions remain available.",
+      "The guided tour switches panels and highlights each control while dimming its surroundings. Skip or replay it at any time.",
+      "Interaction cards now use five full-width selectable rows with clear checkmarks.",
+      "View updates goes directly to GitHub Releases. Clear data in the tray menu requires confirmation, defaults to No, and stops the service before resetting local settings, media and built-in sign-ins."
+    ]
+  },
+  {
     "version": "4.5.1",
     "date": "2026-12-28",
     "title": "蒲瓜牌直播工具 V4.5.1 · 修复独立控制台硬件加速被禁用的问题",

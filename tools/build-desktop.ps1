@@ -1,6 +1,12 @@
 # Windows x64, .NET Framework 4.8 and a .NET SDK. Does not install a runtime.
-param([Parameter(Mandatory)][string]$OutputDir, [string]$WebViewPackage)
+param([Parameter(Mandatory)][string]$OutputDir, [string]$WebViewPackage,
+    [ValidatePattern('^[0-9a-fA-F]{40}$')][string]$SigningThumbprint)
 $ErrorActionPreference = 'Stop'
+if ($SigningThumbprint) {
+    $signer = Get-ChildItem -Path Cert:\CurrentUser\My -CodeSigningCert |
+        Where-Object { $_.Thumbprint -eq $SigningThumbprint -and $_.HasPrivateKey } | Select-Object -First 1
+    if (!$signer -or !$signer.Verify()) { throw 'Trusted code signing certificate not found or not valid' }
+}
 $root = Split-Path -Parent $PSScriptRoot
 $cache = [IO.Directory]::CreateDirectory($OutputDir).FullName
 $source = Join-Path $root 'desktop'
@@ -75,11 +81,27 @@ $options = @('/nologo','/noconfig','/nostdlib+','/deterministic+','/platform:x64
     "/win32icon:$ico","/win32manifest:$source\app.manifest","/pathmap:$root=.")
 $options += '/target:winexe'
 $options += "/out:$exe"
-foreach ($ref in 'mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Net.Http','System.Runtime.Serialization','System.Xml','Microsoft.CSharp') {
+foreach ($ref in 'mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Net.Http','System.Runtime.Serialization','System.Xml','Microsoft.CSharp','Microsoft.VisualBasic') {
     $options += "/reference:$framework\$ref.dll"
 }
 $options += @("/reference:$runtime\Microsoft.Web.WebView2.Core.dll","/reference:$runtime\Microsoft.Web.WebView2.WinForms.dll")
-$options += @("$source\Launcher.cs","$source\TrayHost.cs","$source\ConsoleWindow.cs")
+$options += @("$source\Launcher.cs","$source\TrayHost.cs","$source\ConsoleWindow.cs","$source\RoomRelay.cs","$source\LocalReset.cs")
 & $dotnet $compiler @options
 if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+if ($SigningThumbprint) {
+    Set-AuthenticodeSignature -LiteralPath $exe -Certificate $signer -HashAlgorithm SHA256 -TimestampServer 'http://timestamp.digicert.com' | Out-Null
+    $signature = Get-AuthenticodeSignature -LiteralPath $exe
+    if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or $signature.SignerCertificate.Thumbprint -ne $SigningThumbprint) {
+        throw 'Launcher signature or timestamp validation failed'
+    }
+} else {
+    Write-Warning 'Unsigned launcher. Supply -SigningThumbprint for an Authenticode-signed build.'
+}
+# Generate an unpacked MV3 extension, sharing the original chat reader and
+# transport without shipping the browser toolbar popup in the room profile.
+$relay = [IO.Directory]::CreateDirectory((Join-Path $cache 'room-bridge')).FullName
+foreach ($file in 'rooms.js','faces.js','reader.js','worker.js') {
+    Copy-Item -LiteralPath (Join-Path $root "browser-bridge\$file") -Destination $relay -Force
+}
+Get-ChildItem -LiteralPath "$source\room-bridge" -File | Copy-Item -Destination $relay -Force
 Write-Host (Split-Path $exe -Leaf) ((Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant())
