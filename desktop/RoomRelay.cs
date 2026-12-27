@@ -15,7 +15,9 @@ namespace PuguaLive {
         ToolStripButton editTab, liveTab, sound, refresh;
         ToolStripLabel roomState;
         bool roomSelected, roomReady, roomEnglish;
-        string roomNumber, roomMode;
+        string roomNumber, roomAlias;
+        bool playingRoom;
+        Form signIn;
 
         bool EditorPage(string source) {
             Uri uri;
@@ -42,12 +44,13 @@ namespace PuguaLive {
                 // Run outside the WebView2 callback (the command may dispose a controller).
                 BeginInvoke((Action)(() => {
                     if (Disposing || IsDisposed || !EditorPage(editor.Source)) return;
-                    if (fields[0] == "query") { if (roomView != null) ReportRoom(roomReady ? "on" : "opening"); return; }
+                    if (fields.Length == 2 && fields[0] == "login") { ShowSignIn(fields[1] == "en"); return; }
                     if (fields[0] == "close") { CloseRoom("closed"); return; }
                     if (fields[0] == "show") { if (roomReady) SelectRoom(true); return; }
-                    if (fields.Length == 5 && fields[0] == "open" && (fields[1] == "relay" || fields[1] == "supplement") &&
-                        Regex.IsMatch(fields[2], @"\A[1-9][0-9]{0,15}\z") && Regex.IsMatch(fields[3], @"\A[a-f0-9]{48}\z"))
-                        OpenRoom(fields[1], fields[2], fields[3], fields[4] == "en");
+                    if (fields.Length == 6 && fields[0] == "open" && fields[1] == "supplement" &&
+                        Regex.IsMatch(fields[2], @"\A[1-9][0-9]{0,15}\z") && Regex.IsMatch(fields[3], @"\A[a-f0-9]{48}\z") &&
+                        (fields[5] == "" || Regex.IsMatch(fields[5], @"\A[1-9][0-9]{0,15}\z")))
+                        OpenRoom(fields[2], fields[3], fields[4] == "en", fields[5]);
                 }));
             };
         }
@@ -56,7 +59,7 @@ namespace PuguaLive {
             try {
                 var editor = ((WebView2)view).CoreWebView2;
                 if (editor != null && EditorPage(editor.Source))
-                    editor.PostWebMessageAsString(RoomPrefix + state + "|" + roomMode + "|" + roomNumber);
+                    editor.PostWebMessageAsString(RoomPrefix + state + "|supplement|" + roomNumber);
             } catch (InvalidOperationException) { }
         }
         string Local(string zh, string en) { return roomEnglish ? en : zh; }
@@ -80,18 +83,15 @@ namespace PuguaLive {
             liveTab = RoomButton(Local("直播间 ", "Room ") + roomNumber, () => SelectRoom(true));
             roomState = new ToolStripLabel(Local("正在打开…", "Opening…")) { Margin = new Padding(10, 0, 0, 0) };
             roomBar.Items.Add(roomState);
-            var stop = RoomButton(roomMode == "relay" ? Local("停止转发", "Stop relay") : Local("停止补收", "Stop supplement"),
+            var stop = RoomButton(Local("停止补收", "Stop supplement"),
                                   () => CloseRoom("stop"), true);
             stop.ForeColor = Color.FromArgb(167, 45, 57);
             refresh = RoomButton(Local("刷新", "Refresh"), () => {
                 if (roomReady) roomView.CoreWebView2.Navigate(RoomAddress);
             }, true);
-            sound = RoomButton(Local("开启声音", "Unmute"), () => {
-                if (!roomReady) return;
-                var core = roomView.CoreWebView2;
-                core.IsMuted = !core.IsMuted;
-                sound.Text = core.IsMuted ? Local("开启声音", "Unmute") : Local("静音", "Mute");
-            }, true);
+            sound = RoomButton(Local("播放直播", "Play stream"), () => SetRoomPlayback(!playingRoom), true);
+            sound.ToolTipText = Local("默认只收弹幕。播放会刷新直播间，返回控制台时停止播放。",
+                                      "Chat only by default. Playback reloads the room and stops on return.");
             liveTab.Enabled = refresh.Enabled = sound.Enabled = false;
             Controls.Add(roomBar);
             roomBar.SendToBack();
@@ -100,6 +100,7 @@ namespace PuguaLive {
         void SelectRoom(bool live) {
             if (roomBar == null || (live && !roomReady)) return;
             roomSelected = live;
+            roomBar.Visible = live;
             editTab.Checked = !live;
             liveTab.Checked = live;
             UpdateVisibility();
@@ -109,7 +110,7 @@ namespace PuguaLive {
             if (roomView == null) return;
             var old = roomView;
             roomView = null;
-            roomSelected = roomReady = false;
+            roomSelected = roomReady = playingRoom = false;
             roomBar?.Dispose();
             roomBar = null;
             old.Dispose();
@@ -128,18 +129,124 @@ namespace PuguaLive {
             if (!Uri.TryCreate(address, UriKind.Absolute, out uri) || uri.Scheme != "https" ||
                 !uri.IsDefaultPort || uri.UserInfo.Length != 0) return false;
             if (uri.Host == "passport.bilibili.com") return true;
-            return uri.Host == "live.bilibili.com" &&
-                Regex.IsMatch(uri.AbsolutePath, @"\A/(?:(?:blanc|h5|room)/)?" + roomNumber + @"(?:/|\z)", RegexOptions.IgnoreCase);
+            var match = Regex.Match(uri.AbsolutePath, @"\A/(?:(?:blanc|h5|room)/)?([1-9][0-9]{0,15})(?:/|\z)", RegexOptions.IgnoreCase);
+            return uri.Host == "live.bilibili.com" && match.Success &&
+                (match.Groups[1].Value == roomNumber || match.Groups[1].Value == roomAlias);
         }
-        async void OpenRoom(string mode, string number, string secret, bool english) {
-            if (roomView != null && roomMode == mode && roomNumber == number) {
-                SelectRoom(true);
+        Task EnsureRoomView(WebView2 web) {
+            // One runtime for the console, sign-in and room. Cookies, storage
+            // and the extension belong only to the dedicated Bilibili profile.
+            var environment = ((WebView2)view).CoreWebView2.Environment;
+            var options = environment.CreateCoreWebView2ControllerOptions();
+            options.ProfileName = "PuguaLiveRoom";
+            return web.EnsureCoreWebView2Async(environment, options);
+        }
+        void SetRoomPlayback(bool play) {
+            if (!roomReady || roomView == null || playingRoom == play) return;
+            try {
+                var core = roomView.CoreWebView2;
+                playingRoom = play;
+                core.IsMuted = !play;
+                sound.Text = play ? Local("停止播放", "Stop stream") : Local("播放直播", "Play stream");
+                // Reload only on an explicit playback session. This also drops
+                // already-open FLV streams and releases the player's buffers.
+                core.Navigate(RoomAddress);
+            } catch (InvalidOperationException) { FailRoom(roomView); }
+        }
+        void ConfigureChatOnly(WebView2 web) {
+            var core = web.CoreWebView2;
+            core.IsMuted = true;
+            // Native request filters avoid marshalling every script, avatar or
+            // API request to the UI thread. WebSocket chat stays connected.
+            const CoreWebView2WebResourceRequestSourceKinds sources = CoreWebView2WebResourceRequestSourceKinds.All;
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.Media, sources);
+            foreach (var format in new[] { "flv", "m3u8", "m4s", "mp4", "mpd", "ts" })
+                core.AddWebResourceRequestedFilter("https://*/*." + format + "*", CoreWebView2WebResourceContext.All, sources);
+            core.WebResourceRequested += (s,e) => {
+                if (playingRoom || !Current(web)) return;
+                if (e.ResourceContext != CoreWebView2WebResourceContext.Media) {
+                    Uri uri;
+                    if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out uri) ||
+                        !Regex.IsMatch(uri.AbsolutePath, @"\.(flv|m3u8|m4s|mp4|mpd|ts)$", RegexOptions.IgnoreCase)) return;
+                }
+                e.Response = core.Environment.CreateWebResourceResponse(null, 204, "No Content", "Cache-Control: no-store");
+            };
+            SetMemoryTarget(web, false);
+        }
+        // Sign in on Bilibili's own site. The room and this window share a
+        // WebView2 profile, never a token, cookie or script with the editor.
+        async void ShowSignIn(bool english) {
+            if (signIn != null && !signIn.IsDisposed) {
+                if (signIn.WindowState == FormWindowState.Minimized) signIn.WindowState = FormWindowState.Normal;
+                signIn.Activate();
+                return;
+            }
+            var area = Screen.FromControl(this).WorkingArea;
+            var window = signIn = new Form {
+                Text = english ? "Sign in to Bilibili · passport.bilibili.com" : "登录 B 站 · passport.bilibili.com",
+                Icon = Icon, StartPosition = FormStartPosition.CenterParent,
+                Size = new Size(Math.Min(1100, area.Width), Math.Min(750, area.Height)),
+                MinimizeBox = false, ShowInTaskbar = false
+            };
+            var browser = new WebView2 { Dock = DockStyle.Fill };
+            var done = new Button { Dock = DockStyle.Bottom, Height = 44,
+                Text = english ? "Return to console and refresh room" : "返回控制台并刷新直播间" };
+            var refreshRoom = false;
+            Action complete = () => {
+                if (signIn != window || window.IsDisposed) return;
+                refreshRoom = true;
+                window.Close();
+            };
+            done.Click += (s,e) => complete();
+            window.Controls.Add(browser);
+            window.Controls.Add(done);
+            window.FormClosed += (s,e) => {
+                if (signIn == window) signIn = null;
+                if (refreshRoom && roomReady && roomView != null && Current(roomView)) {
+                    try { roomView.CoreWebView2.Navigate(RoomAddress); }
+                    catch (InvalidOperationException) { FailRoom(roomView); }
+                }
+            };
+            try {
+                window.Show(this);
+                await EnsureRoomView(browser);
+                if (signIn != window || window.IsDisposed) return;
+                var core = browser.CoreWebView2;
+                core.Settings.AreHostObjectsAllowed = false;
+                core.Settings.IsWebMessageEnabled = false;
+                core.Settings.IsPasswordAutosaveEnabled = false;
+                core.Settings.IsGeneralAutofillEnabled = false;
+                core.PermissionRequested += (s,e) => e.State = CoreWebView2PermissionState.Deny;
+                core.DownloadStarting += (s,e) => e.Cancel = true;
+                core.NewWindowRequested += (s,e) => e.Handled = true;
+                core.NavigationStarting += (s,e) => {
+                    Uri target;
+                    if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out target) || target.Scheme != "https" ||
+                        !target.IsDefaultPort || target.UserInfo.Length != 0) { e.Cancel = true; return; }
+                    if (target.Host == "passport.bilibili.com") return;
+                    e.Cancel = true;
+                    if (target.Host == "www.bilibili.com" && target.AbsolutePath == "/" && !window.IsDisposed)
+                        window.BeginInvoke(complete);
+                };
+                core.NavigationCompleted += (s,e) => {
+                    if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && !window.IsDisposed)
+                        done.Text = english ? "Could not load sign-in · Return to console" : "登录页加载失败，点此返回控制台";
+                };
+                core.Navigate("https://passport.bilibili.com/login?gourl=https%3A%2F%2Fwww.bilibili.com%2F");
+            } catch {
+                if (signIn != window || window.IsDisposed) return;
+                window.Close();
+                ReportRoom("loginFailed");
+            }
+        }
+        async void OpenRoom(string number, string secret, bool english, string alias) {
+            if (roomView != null && roomNumber == number && roomAlias == alias) {
                 ReportRoom(roomReady ? "on" : "opening");
                 return;
             }
             CloseRoom("closed");
-            roomMode = mode;
             roomNumber = number;
+            roomAlias = alias;
             roomEnglish = english;
             var web = new WebView2 { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = BackColor };
             roomView = web;
@@ -150,14 +257,10 @@ namespace PuguaLive {
                 WatchStartup(web);
                 // Keep Bilibili's sign-in and the unpacked MV3 extension in a
                 // separate browser profile, away from the editor and system Edge.
-                var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                           "PuguaLive", "Rooms", Program.FolderId);
-                var env = await CreateEnvironment(profile, true);
-                if (!Current(web)) return;
-                await web.EnsureCoreWebView2Async(env);
+                await EnsureRoomView(web);
                 if (!Current(web)) return;
                 var core = web.CoreWebView2;
-                core.IsMuted = true;
+                ConfigureChatOnly(web);
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.IsGeneralAutofillEnabled = false;
@@ -186,14 +289,14 @@ namespace PuguaLive {
                     var message = ReadString(e);
                     if (message == "ready" && !sent) {
                         sent = true;
-                        core.PostWebMessageAsString(number + ":" + home.Port + ":" + secret);
+                        core.PostWebMessageAsString(number + ":" + home.Port + ":" + secret + ":" + alias);
                         secret = null;
                     } else if (message == "bound" && sent) {
                         roomReady = true;
                         core.Settings.IsWebMessageEnabled = false;
                         liveTab.Enabled = refresh.Enabled = sound.Enabled = true;
                         roomState.Text = Local("加载中…", "Loading…");
-                        SelectRoom(true);
+                        // Leave focus in the editor until the user asks to see the room.
                         ReportRoom("on");
                         core.Navigate(RoomAddress);
                     } else if (message == "failed") FailRoom(web);
@@ -201,8 +304,7 @@ namespace PuguaLive {
                 core.NavigationCompleted += (s,e) => {
                     if (!Current(web)) return;
                     if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) {
-                        if (!roomReady) FailRoom(web);
-                        else roomState.Text = Local("加载失败，请刷新", "Load failed. Refresh");
+                        FailRoom(web);
                     } else if (e.IsSuccess && roomReady && RoomUrl(core.Source))
                         roomState.Text = Local("请保持聊天区展开", "Keep chat open");
                 };

@@ -3,8 +3,8 @@
 const host=window.chrome.webview;
 host.addEventListener('message',async ({data})=>{
   try {
-    const [room,port,secret]=data.split(':');
-    const ready=await chrome.runtime.sendMessage({type:'bind',room,port,secret});
+    const [room,port,secret,alias]=data.split(':');
+    const ready=await chrome.runtime.sendMessage({type:'bind',room,port,secret,alias});
     if(!ready?.ok)throw Error();
     host.postMessage('bound');
   } catch {host.postMessage('failed')}

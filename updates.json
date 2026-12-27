@@ -1,5 +1,23 @@
 [
   {
+    "version": "4.7",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.7 · 房间号一键连接，后台只收弹幕",
+    "notes": [
+      "弹幕连接简化为「房间号」和「直播开放平台」。在独立控制台输入房间号或直播间链接，点「连接直播间」或按回车。开播后自动补收并合并重复弹幕，保留实时连接的礼物、上舰等互动。",
+      "「登录 B 站」直接打开 B 站官方登录页，登录可选。独立控制台和直播间共享 WebView2 运行环境，分别保存浏览数据。升级后可能需要重新登录一次。",
+      "后台默认只收弹幕，拦截常见直播视频流，启用低内存模式。在「查看直播间」里主动点「播放直播」才播放，切回控制台或最小化时停止播放。断开后释放内置直播间。",
+      "电脑内存紧张时，在「房间号 → 高级设置」关闭「连接时自动补收弹幕」，只保留房间号连接。原有的 Edge 和 Chrome 转发扩展也在高级设置里。"
+    ],
+    "en": [
+      "Pugua Live V4.7 · One-click room connection with chat-only background mode",
+      "Choose Room ID or Live Open Platform. In the standalone console, enter a room ID or link and connect. When live, the built-in room supplements chat and merges duplicates alongside real-time events.",
+      "Sign in to Bilibili is optional. The room and editor share a WebView2 runtime with separate profiles. You may need to sign in again after upgrading.",
+      "The background room uses low-memory mode and filters common live video streams. Choose Play stream to preview video. Returning to the console or minimizing stops playback, and disconnecting releases the room.",
+      "Turn off automatic chat in Room ID → Advanced settings to avoid loading the built-in room. Edge and Chrome extension support is also in Advanced settings."
+    ]
+  },
+  {
     "version": "4.6",
     "date": "2026-12-28",
     "title": "蒲瓜牌直播工具 V4.6 · 控制台内置直播间与分步引导",

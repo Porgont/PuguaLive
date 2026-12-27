@@ -16,7 +16,7 @@ namespace PuguaLive {
         readonly Label status;
         readonly bool softwareRendering;
         Control view;
-        bool asking, failed;
+        bool asking, failed, wasMinimized;
         FormWindowState lastState = FormWindowState.Normal;
 
         internal ConsoleWindow(string address, Icon logo, Version version, Action quit, Action fallback, bool softwareRendering) {
@@ -81,9 +81,12 @@ namespace PuguaLive {
             if (!removed) return args;
             return output.Length == 0 || string.IsNullOrWhiteSpace(output.ToString()) ? null : output.ToString();
         }
-        async Task<CoreWebView2Environment> CreateEnvironment(string profile, bool room = false) {
+        async Task<CoreWebView2Environment> CreateEnvironment(string profile) {
             var options = new CoreWebView2EnvironmentOptions();
-            if (room) options.AreBrowserExtensionsEnabled = true;
+            if (File.Exists(Path.Combine(Program.AppDir, "room-bridge", "manifest.json"))) {
+                try { options.AreBrowserExtensionsEnabled = true; }
+                catch (NotImplementedException) { } // Keep the regular editor usable on older runtimes.
+            }
             if (softwareRendering) {
                 options.AdditionalBrowserArguments = "--disable-gpu --disable-gpu-compositing";
                 return await CoreWebView2Environment.CreateAsync(null, profile, options);
@@ -156,13 +159,30 @@ namespace PuguaLive {
             // Never dispose a controller from inside its own COM callback.
             BeginInvoke((Action)(() => { if (!IsDisposed) fallback(); }));
         }
+        // The hidden controller must continue to receive messages and audio
+        // events. Request a smaller working set without suspending its scripts.
+        static void SetMemoryTarget(Control control, bool visible) {
+            try {
+                var core = (control as WebView2)?.CoreWebView2;
+                if (core != null) core.MemoryUsageTargetLevel = visible ?
+                    CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+            } catch (NotImplementedException) { } // Older evergreen runtimes
+              catch (InvalidOperationException) { }
+              catch (System.Runtime.InteropServices.COMException) { }
+        }
         void UpdateVisibility() {
             if (view == null || view.IsDisposed) return;
             // WebView2 propagates this to document.hidden. The editor already
             // pauses the preview and progress timers without suspending OBS.
             bool shown = Visible && WindowState != FormWindowState.Minimized;
             view.Visible = shown && !roomSelected;
-            if (roomView != null && !roomView.IsDisposed) roomView.Visible = shown && roomSelected;
+            SetMemoryTarget(view, shown && !roomSelected);
+            if (roomView != null && !roomView.IsDisposed) {
+                bool front = shown && roomSelected;
+                roomView.Visible = front;
+                SetMemoryTarget(roomView, front);
+                if (!front && playingRoom) SetRoomPlayback(false);
+            }
         }
         protected override void OnVisibleChanged(EventArgs e) {
             base.OnVisibleChanged(e);
@@ -170,7 +190,10 @@ namespace PuguaLive {
         }
         protected override void OnResize(EventArgs e) {
             base.OnResize(e);
-            if (WindowState != FormWindowState.Minimized) lastState = WindowState;
+            var minimized = WindowState == FormWindowState.Minimized;
+            if (!minimized) lastState = WindowState;
+            if (wasMinimized == minimized) return;
+            wasMinimized = minimized;
             UpdateVisibility();
         }
         protected override void OnFormClosing(FormClosingEventArgs e) {

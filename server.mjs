@@ -462,16 +462,19 @@ async function route(req,res){
       if(!local)throw fail('请在本机控制台设置网页补收。',403);
       if(body.enabled===true&&connector?.active&&keys.connector?.permissions.relay)
         throw fail('已选择将网页弹幕转发至远程服务，请先停止远程连接。');
-      bili.setSupplement(body.room,body.enabled===true);
+      bili.setSupplement(body.room,body.enabled===true,body.autoSupplement===true);
       return json(res,{ok:true,supplement:bili.info.supplement});
-    case '/api/bili':
+    case '/api/bili':{
       if(body.mode==='open'&&!local&&!external)throw fail('请在本机控制台输入身份码',403);
       if(body.mode==='relay'&&external)hub.require('relay');
       if(body.mode==='relay'&&connector?.active&&keys.connector?.permissions.relay)
         throw fail('已选择将网页弹幕转发至远程服务，请先停止远程连接。');
       if(body.mode!=='idle'){lastRoom='';resetBoard()}
-      await bili.switchTo({...body,useRoomPage:local&&allowRoomBrowser&&body.useRoomPage===true},credentials(body));
+      const autoSupplement=local&&!external&&body.mode==='public'&&body.autoSupplement===true&&
+        !(connector?.active&&keys.connector?.permissions.relay);
+      await bili.switchTo({...body,autoSupplement,useRoomPage:!autoSupplement&&local&&allowRoomBrowser&&body.useRoomPage===true},credentials(body));
       break;
+    }
     case '/api/chat/clear':bili.clear();break;
     case '/api/chat/send':{
       const row=messageForScreen({type:'test',user:body.user||'主播',text:body.text});

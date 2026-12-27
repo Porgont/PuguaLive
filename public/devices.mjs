@@ -33,7 +33,7 @@ function render(){
   const {dialog,conn}=panel,d=conn.device||{},cloud=!!conn.publicMode;
   let controls='';
   if(d.paired){
-    controls=cloud?`<p>可在「音乐同步」开启自动识别，或在「弹幕连接」选择网页转发。连接中断后，电脑端会尝试重连。</p>
+    controls=cloud?`<p>可在「音乐同步」开启自动识别，或在「弹幕连接 → 房间号 → 高级设置」从直播电脑接收转发。连接中断后，电脑端会尝试重连。</p>
       ${button('revoke','撤销此设备的授权')}`:
       `<p class="device-state">${esc(d.address)}</p>
       <p>只在你点击启动后连接。停止或退出本机服务会结束采集，重启后需手动开启。</p>

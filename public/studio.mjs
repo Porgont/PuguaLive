@@ -141,7 +141,7 @@ if(browserMode){
 }
 let c,serverConfig,version=0,conn,stage,bili,music,demo=localGet('hoshi-demo','yes')==='yes',previewPaused=localGet('hoshi-preview-paused','no')==='yes',connected=false;
 let tab='design',designSub='layout',dockTab='layers',dockCollapsed=localGet('pugua.dockCollapsed')==='yes',chatSub='connect',biliMode='public',musicSub='auto',platform='both',mediaSub='images';
-const roomDrafts={public:null,relay:null};
+let roomDraft=null,autoSupplement=localGet('pugua.autoSupplement','yes')!=='no';
 let alertKind='message',trialRank=3;
 let replayRecent=true,useRoomPage=true;
 let pending={},sending=null,syncTimer,onlineStream,tries=0,saveJob,syncError='';
@@ -489,7 +489,7 @@ function drawControls(reset=false){
   if(tab==='danmu'){
     el.innerHTML=connectPane(view,chatSub,biliMode,bili,conn,chatSub==='speech'?voice.markup(!!draft):'');
     if(chatSub==='speech')voice.refresh();
-    if($('#room')&&roomDrafts[biliMode]!=null)$('#room').value=roomDrafts[biliMode];
+    if($('#room')&&roomDraft!=null)$('#room').value=roomDraft;
     if($('#history'))$('#history').checked=replayRecent;
     if($('#roomPage'))$('#roomPage').checked=useRoomPage;
   }
@@ -537,7 +537,7 @@ function showPortraitStats(){
   const n=rows.length,faces=rows.filter(row=>row.profile?.face).length,en=c.language==='en';
   const detail=faces||bili.mode==='open'?'':bili.mode==='public'&&bili.supplement==='online'
     ?en?' · No matching avatars yet':' · 还没有匹配到头像'
-    :en?' · Try Room ID + browser supplement':' · 可试试房间号 + 网页补收';
+    :embeddedAvailable()?'':en?' · Try Room ID + browser supplement':' · 可试试房间号 + 网页补收';
   const value=(en?`Avatars supplied with ${faces} of the last ${n} messages`:`最近 ${n} 条弹幕中，${faces} 条带有头像`)+detail;
   if(el.textContent!==value)el.textContent=value;
 }
@@ -545,117 +545,145 @@ function showPortraitStats(){
 // The remote room and the ordinary browser editor have no control channel.
 const roomHost=globalThis.puguaRoomHost?globalThis.chrome?.webview:null;
 const toHost=command=>roomHost?.postMessage('pugua.room|'+command);
-let embeddedRoom=null,openingRoom=false;
-function sameSession(mode,room){
-  return mode==='relay'?bili.mode==='relay'&&String(bili.room)===room
-    :!!bili.supplement&&supplementRoom()===room;
-}
-function endEmbedded(){
-  if(embeddedRoom)toHost('close');
-  embeddedRoom=null;
-}
-function refreshEmbedded(){
-  if(!roomHost)return;
-  for(const [action,mode] of [['embeddedRelay','relay'],['embeddedSupplement','supplement']]){
-    const button=$('[data-act="'+action+'"]');
-    if(!button)continue;
-    const current=mode==='relay'?readRoomNumber(val('room')):supplementRoom();
-    const selected=embeddedRoom?.mode===mode&&current===embeddedRoom.room;
-    button.disabled=openingRoom||!!(selected&&embeddedRoom.pending)||(mode==='supplement'&&!current);
-    const text=selected?(embeddedRoom.pending?'正在打开直播间…':'查看内置直播间'):
-      mode==='relay'?'打开直播间并转发':'打开直播间并补收';
-    if(button.dataset.label!==text){
-      button.dataset.label=text;button.title=text;button.setAttribute('aria-label',text);
-      button.querySelector('span').textContent=text;
-    }
-  }
-}
+const hostLanguage=()=>document.documentElement.lang==='en'?'en':'zh';
+let embeddedRoom=null,blockedRoom='',roomFault='',roomBound=false;
+const embeddedAvailable=()=>!!(roomHost&&conn?.local&&conn.relay&&!conn.publicMode);
 function readRoomNumber(input){
   return String(input).trim().match(/^(?:(?:https?:\/\/)?live\.bilibili\.com\/(?:(?:blanc|h5|room)\/)?)?([1-9]\d{0,15})(?:[/?#].*)?$/i)?.[1]||'';
 }
-async function openEmbedded(mode){
-  if(!roomHost||!conn.local||!conn.relay||openingRoom)return;
-  const room=mode==='relay'?readRoomNumber(val('room')):supplementRoom();
-  if(!room){$('#room')?.focus();throw Error('请输入数字房间号或 live.bilibili.com 的直播间链接')}
-  if(embeddedRoom?.mode===mode&&embeddedRoom.room===room&&sameSession(mode,room))return toHost('show');
-  openingRoom=true;refreshEmbedded();
-  try{
-    if(mode==='relay')await api('bili',{mode:'relay',room});
-    else if(!bili.supplement)await api('bili/supplement',{room,enabled:true});
-    embeddedRoom={mode,room,pending:true};
-    toHost(['open',mode,room,conn.relay,document.documentElement.lang==='en'?'en':'zh'].join('|'));
-  }finally{openingRoom=false;refreshEmbedded()}
+// Drive the room from the server's acknowledged state, not a timer or the
+// selected settings pane. This also covers late starts and editor reloads.
+function syncEmbedded(){
+  if(!embeddedAvailable())return;
+  const room=supplementRoom();
+  if(!room||!bili.autoSupplement||!bili.supplement)blockedRoom='';
+  if(room!==roomFault||bili.supplement)roomFault='';
+  const wanted=room&&bili.autoSupplement&&bili.supplement&&blockedRoom!==room?room:'';
+  if(embeddedRoom&&embeddedRoom.room!==wanted){
+    embeddedRoom=null;
+    toHost('close');
+  }
+  if(!wanted||embeddedRoom)return;
+  embeddedRoom={room,pending:true};
+  toHost(['open','supplement',room,conn.relay,hostLanguage(),bili.shortRoom||''].join('|'));
 }
 async function roomNotification(message){
   if(typeof message!=='string'||!message.startsWith('pugua.room|'))return;
   const [,state,mode,room]=message.split('|');
-  if(!['relay','supplement'].includes(mode)||!/^[1-9]\d{0,15}$/.test(room))return;
+  if(state==='loginFailed')return toast('无法打开登录页，请检查网络和 WebView2 运行时。',true);
+  if(mode!=='supplement'||embeddedRoom?.room!==room)return;
   if(state==='opening'||state==='on'){
-    embeddedRoom={mode,room,pending:state==='opening'};
-  }else {
-    if(embeddedRoom?.mode!==mode||embeddedRoom.room!==room)return;
-    embeddedRoom=null;
-    if(state==='failed')toast('无法打开内置直播间，请更新 WebView2 或改用浏览器扩展。',true);
-    if((state==='stop'||state==='failed')&&sameSession(mode,room)){
-      if(mode==='supplement')await api('bili/supplement',{room,enabled:false});
-      else await api('bili',{mode:'idle'});
+    embeddedRoom.pending=state==='opening';
+  }else if(state==='stop'||state==='failed'){
+    embeddedRoom=null;blockedRoom=room;
+    if(state==='failed'){
+      roomFault=room;
+      toast('内置直播间启动失败，房间号连接仍保留。可重试或在高级设置中使用外部扩展。',true);
     }
+    if(bili.autoSupplement&&supplementRoom()===room)
+      await api('bili/supplement',{room,enabled:false});
   }
   showConnection();
 }
 function bindEmbeddedRoom(){
-  if(!roomHost||!conn.local||!conn.relay)return;
-  roomHost.addEventListener('message',e=>{roomNotification(e.data).catch(report)});
-  document.addEventListener('input',e=>{if(e.target.id==='room')refreshEmbedded()});
-  toHost('query');
-}
-function showConnection(){
-  refreshEmbedded();
-  showPortraitStats();
-  const el=$('#connectionState');if(!el)return;
-  const names={online:'已连接',idle:'未连接',waiting:'等待消息',pending:bili.mode==='relay'?'等待扩展':'连接中',error:'连接失败',retry:'正在重试'};
-  const method={socket:'实时',history:'近期记录',page:'独立浏览器',relay:'网页转发',open:'开放平台'};
-  const stateKey=bili.state+':'+bili.room;
-  el.dataset.state=bili.state;
-  if(el.dataset.key!==stateKey){
-    el.dataset.key=stateKey;
-    el.innerHTML=`<i></i>${names[bili.state]||'等待连接'} ${bili.room?'<span>房间 '+esc(bili.room)+'</span>':''}`;
+  if(!embeddedAvailable())return;
+  if(!roomBound){
+    roomBound=true;
+    roomHost.addEventListener('message',e=>{roomNotification(e.data).catch(report)});
   }
-  put('#connectionNote',embeddedRoom?.mode==='relay'&&bili.state==='pending'?'内置直播间正在连接，请保持聊天区展开。':bili.note);
-  const counter=$('#reception'),source=method[bili.source]||method[bili.mode];
-  counter.hidden=!source;
-  counter.textContent=source?source+' · 新弹幕 '+(bili.received||0)+' 条'+(bili.eventCount?' · 互动 '+bili.eventCount+' 次':'')+(bili.historyCount?' · 历史 '+bili.historyCount+' 条':''):'';
-  const alternative=$('[data-act="useRelay"]');
-  if(alternative)alternative.hidden=!(bili.state==='error'||bili.mode==='public'&&(bili.canSupplement||['waiting','retry'].includes(bili.state)||bili.source==='history'));
-  const panel=$('#chatSupplement');
-  if(panel){
-    const room=supplementRoom(),state=room?bili.supplement||'off':'unavailable';
-    panel.dataset.state=state;
-    const enable=panel.querySelector('[data-act="activateSupplement"]'),link=$('#supplementRoom');
+  syncEmbedded();
+  if(!embeddedRoom)toHost('close');
+}
+async function setAutoSupplement(enabled){
+  if(!embeddedAvailable())return;
+  const room=bili.mode==='public'?bili.room:'';
+  if(room&&(enabled||bili.autoSupplement)){
+    blockedRoom='';roomFault='';
+    await api('bili/supplement',{room,enabled,autoSupplement:enabled});
+  }
+  autoSupplement=enabled;
+  localSet('pugua.autoSupplement',enabled?'yes':'no');
+  showConnection();
+}
+async function extensionRelay(){
+  const room=val('room');
+  if(room&&!readRoomNumber(room))throw Error('请输入数字房间号或 live.bilibili.com 的直播间链接');
+  await api('bili',{mode:'relay',room});
+  if(conn.relay)await copy(conn.port+':'+conn.relay,'已开启接收，去直播间扩展粘贴转发码');
+}
+function showSupplement(){
+  const room=supplementRoom(),state=room?bili.supplement||'off':'unavailable';
+  const enable=$('[data-act="activateSupplement"]'),link=$('#supplementRoom');
+  if(enable&&link){
     enable.disabled=!room;
-    const copyLabel=room&&bili.supplement?'复制转发码':'开启补收并复制转发码';
-    put('[data-act="activateSupplement"] span',copyLabel);
-    if(enable.dataset.label!==copyLabel){
-      enable.dataset.label=copyLabel;enable.title=copyLabel;enable.setAttribute('aria-label',copyLabel);
+    const label=room&&bili.supplement&&!bili.autoSupplement?'复制转发码':'开启补收并复制转发码';
+    if(enable.dataset.label!==label){
+      enable.dataset.label=label;enable.title=label;enable.setAttribute('aria-label',label);
+      put('[data-act="activateSupplement"] span',label);
     }
     $('[data-act="stopSupplement"]').hidden=!room||!bili.supplement;
     link.hidden=!room;
     if(room){link.href='https://live.bilibili.com/'+room;link.querySelector('b').textContent=room}
     else link.removeAttribute('href');
-    put('#supplementState',({unavailable:'待连接',off:'未开启',pending:'待转发',online:'补收中',missing:'未找到聊天区',paused:'已暂停'})[state]);
-    const note={unavailable:'先连接正在直播的房间。连接前也可以查看安装图解。',off:'房间已连接，可以开启网页补收。',
-      pending:'等待转发。请在同一直播间打开蒲瓜扩展，粘贴转发码。',
-      online:'网页补收中',missing:'扩展未找到聊天区，请展开直播间聊天列表。',
-      paused:'网页补收已暂停。请回到直播间，重新点「转发此房间」。'}[state];
-    const shownNote=embeddedRoom?.mode==='supplement'&&['pending','paused'].includes(state)?'请在内置直播间展开聊天区，必要时点击刷新。':note;
-    put('#supplementNote',shownNote+(room&&bili.supplement?' · 补收 '+(bili.supplementCount||0)+' 条':''));
   }
+  const panel=$('#chatSupplement'),count=bili.supplement?' · 补收 '+(bili.supplementCount||0)+' 条':'';
+  const notes={unavailable:'连接开播的房间后，可以启用补收。',off:'已连接房间号，可选择外部浏览器扩展补收。',
+    pending:'请在外部浏览器的扩展中粘贴转发码。',online:'正在通过浏览器扩展补收弹幕。',
+    missing:'请展开浏览器直播间里的聊天列表。',paused:'补收暂停，请在扩展中重新选择直播间。'};
+  if(!panel){
+    put('#supplementNote',(bili.autoSupplement?'内置直播间正在补收弹幕。':notes[state])+count);
+    return;
+  }
+  const live=!!(room&&bili.autoSupplement&&bili.supplement);
+  const status=roomFault&&roomFault===room?'failed':live?state:bili.supplement?'external':!room&&autoSupplement?'ready':'off';
+  panel.dataset.state=status;
+  const names={ready:'自动补收',off:'未开启',pending:'连接中',online:'补收中',missing:'待展开',paused:'已暂停',failed:'启动失败',external:'外部扩展'};
+  put('#supplementState',names[status]);
+  const note={
+    ready:'开播后自动补收弹幕，默认不播放视频。礼物和上舰提醒仍由房间号连接接收。',
+    off:room?'可开启弹幕补收，已有房间号连接会保留。':'可在高级设置中开启自动补收。',
+    pending:'正在加载聊天区，直播间默认静音。',
+    online:'只收弹幕，不播放视频。自动合并重复消息，补充昵称、头像和表情。',
+    missing:'暂未找到聊天区，请打开直播间并展开聊天列表。',
+    paused:'暂时没有收到聊天区的消息，请打开直播间检查或刷新。',
+    failed:'房间号连接仍保留。请重试，或在高级设置中使用浏览器扩展。',
+    external:notes[state]
+  }[status];
+  put('#supplementNote',note+count);
+  const button=$('[data-act="showRoom"]');
+  button.hidden=!room;
+  button.disabled=live&&!!embeddedRoom?.pending;
+  const label=live?'查看直播间':status==='failed'?'重试补收':status==='external'?'切回内置直播间':'开启自动补收';
+  if(button.dataset.label!==label){
+    button.dataset.label=label;button.title=label;button.setAttribute('aria-label',label);
+    put('[data-act="showRoom"] span',label);
+  }
+  if($('#autoSupplement'))$('#autoSupplement').checked=autoSupplement;
+}
+function showConnection(){
+  showPortraitStats();
+  const el=$('#connectionState');if(!el)return;
+  const names={online:'已连接',idle:'未连接',waiting:'等待消息',pending:bili.mode==='relay'?'等待扩展':'连接中',error:'连接失败',retry:'正在重试'};
+  const method={socket:'实时',history:'近期记录',page:'独立浏览器',relay:'网页转发',open:'开放平台'};
+  const fromRoom=bili.autoSupplement&&bili.supplement==='online'&&bili.source!=='socket';
+  const state=fromRoom?'online':bili.state;
+  const stateKey=bili.mode+':'+state+':'+bili.room;
+  el.dataset.state=state;
+  if(el.dataset.key!==stateKey){
+    el.dataset.key=stateKey;
+    el.innerHTML=`<i></i>${names[state]||'等待连接'} ${bili.room?'<span>房间 '+esc(bili.room)+'</span>':''}`;
+  }
+  put('#connectionNote',fromRoom?'内置直播间已连接，礼物等互动取决于实时连接。':bili.note);
+  const counter=$('#reception'),source=method[bili.source]||method[bili.mode];
+  counter.hidden=!source;
+  counter.textContent=source?source+' · 新弹幕 '+(bili.received||0)+' 条'+(bili.eventCount?' · 互动 '+bili.eventCount+' 次':'')+(bili.historyCount?' · 历史 '+bili.historyCount+' 条':''):'';
+  showSupplement();
   $('[data-act="disconnect"]').disabled=bili.mode==='idle';
   const sbConn=$('#sbConn');
   if(sbConn){
-    sbConn.dataset.state=bili.state||'idle';
+    sbConn.dataset.state=state||'idle';
     const b=sbConn.querySelector('b');
-    if(b)b.textContent=(names[bili.state]||'未连接')+(bili.room?' · '+bili.room:'');
+    if(b)b.textContent=(names[state]||'未连接')+(bili.room?' · '+bili.room:'');
   }
   put('#sbCount','新弹幕 '+(bili.received||0)+' 条');
   const sbSup=$('#sbSup');
@@ -723,7 +751,7 @@ function onEvent(k,v){
   if(k==='snapshot'||k==='config'){
     if(k==='snapshot'){
       if(conn.device)api('connections').then(latest=>{Object.assign(conn,latest);drawDevice(conn)}).catch(()=>{});
-      bili=v.bili;music=v.music;showConnection();showTrack();
+      bili=v.bili;music=v.music;syncEmbedded();showConnection();showTrack();
     }
     if(k==='snapshot'||v.version>=version){
       serverConfig=v.config;version=v.version;reconcile();
@@ -737,7 +765,7 @@ function onEvent(k,v){
   if(k==='messages'||k==='snapshot')showPortraitStats();
   if(k==='bili'){
     bili=v;
-    if(embeddedRoom&&!openingRoom&&!embeddedRoom.pending&&!sameSession(embeddedRoom.mode,embeddedRoom.room))endEmbedded();
+    syncEmbedded();
     showConnection();
   }
   if(k==='music'){music=v;showTrack()}
@@ -847,8 +875,8 @@ function startOnboarding(reopen=false){
     {title:'在预览里调整位置',copy:'选中组件，拖动它就能换位置。拖动边框上的控制点可以调整大小。',
       targets:()=>[$('#stage')],fallback:'.preview-title'},
     {title:draft?'先发一条测试弹幕':'连接直播间',copy:draft?'在这里发送测试消息，看看弹幕在画面上的效果。':
-      inHost?'想接收礼物和上舰提醒，选「房间号」。想直接读取聊天区，选「网页转发」，填好房间号就能打开内置直播间。':
-      '选择「房间号」并填入直播间链接。需要转发网页上的弹幕时，可以切到「网页转发」。',
+      inHost?'输入房间号或链接，点「连接直播间」。开播后会自动补收弹幕。需要显示完整昵称时，可以先点「登录 B 站」。':
+      '输入房间号或链接，点「连接直播间」。需要浏览器扩展时，可以展开「高级设置」。',
       tab:'danmu',mobile:'inspector',targets:()=>draft?[$('#testText')]:all('#controls [data-act="biliMode"]'),fallback:'.inspector .panel-title'},
     {title:'同步音乐和歌词',copy:'这里可以自动识别播放中的歌曲，也可以自己搜歌、配歌词，或手动调整进度。',
       tab:'music',mobile:'inspector',targets:()=>all('#controls [data-act="musicSub"]'),fallback:'.inspector .panel-title'},
@@ -883,7 +911,7 @@ async function boot(){
     const init=await api('state?role=editor');
     conn=await api('connections');
     c=serverConfig=normalize(init.config);edits.reset(c);version=init.version;music=init.music;bili=init.bili;
-    if(bili.mode!=='idle')biliMode=bili.mode;
+    biliMode=bili.mode==='open'?'open':'public';
     if(music.mode!=='manual')platform=music.mode;
     if(conn.draft)musicSub='manual';
     else if(!conn.publicMode&&(!conn.local||!init.desktop))musicSub='search';
@@ -1424,7 +1452,7 @@ function relayDialog(start=false,forRoom=''){
   const forward=`
     ${guideStep(1,'在本地版开启接收',`
       ${forRoom?`<p>保留当前连接，只补收同一房间的弹幕。请用浏览器打开房间 <b>${esc(forRoom)}</b>，确认聊天区有新消息。想显示全名，可先在网页上登录 B 站。</p>`:
-        '<p>保持「蒲瓜牌直播工具.exe」运行。在「弹幕连接 → 网页转发」里，房间号可以留空。点下方按钮，等待复制成功的提示。</p>'}
+        '<p>保持「蒲瓜牌直播工具.exe」运行。在「弹幕连接 → 房间号 → 高级设置」里可以单独开启扩展转发，房间号可留空。点下方按钮，等待复制成功的提示。</p>'}
       <div class="inline-form url-box"><input readonly type="password" autocomplete="off" aria-label="转发码" value="${esc(conn.port+':'+conn.relay)}">${btn('relayCopy','copy',forRoom?'开启补收并复制转发码':bili.mode==='relay'?'复制转发码':'接收并复制转发码','primary')}</div>
       <p id="relayCopied" role="status" hidden></p>
       <p class="note">转发码只粘贴到下方的蒲瓜扩展。不要发到直播间，也不要给其他人。</p>`)}
@@ -1998,14 +2026,12 @@ async function buttonAction(b){
     case 'obs':case 'help':return guide();
     case 'pop':if(draft)return popDraft();window.open(conn.url,'_blank','noopener,noreferrer');return;
     case 'expand':return expand();
-    case 'embeddedRelay':return openEmbedded('relay');
-    case 'embeddedSupplement':return openEmbedded('supplement');
+    case 'loginRoom':if(embeddedAvailable())toHost('login|'+hostLanguage());return;
+    case 'showRoom':
+      if(!embeddedAvailable())return;
+      if(embeddedRoom?.room===supplementRoom())return toHost('show');
+      return setAutoSupplement(true);
     case 'showRelay':return relayDialog();
-    case 'jumpSupplement':{
-      const panel=$('#chatSupplement');
-      panel.focus({preventScroll:true});
-      panel.scrollIntoView({block:'start',behavior:reduced.matches?'instant':'smooth'});return;
-    }
     case 'supplement':return relayDialog(false,supplementRoom()||null);
     case 'returnRoom':{
       modal.close();
@@ -2014,16 +2040,15 @@ async function buttonAction(b){
     }
     case 'activateSupplement':{
       const room=supplementRoom();
-      if(embeddedRoom?.mode==='supplement')endEmbedded();
       if(!room)throw Error('请先连接要补收的直播间。');
       b.disabled=true;
       try{
-        if(!bili.supplement)await api('bili/supplement',{room,enabled:true});
+        if(!bili.supplement||bili.autoSupplement)await api('bili/supplement',{room,enabled:true});
         if(room!==supplementRoom())throw Error('请先连接要补收的直播间。');
         return await copy(conn.port+':'+conn.relay,'转发码已复制。现在切换到 B 站直播间，打开蒲瓜扩展。');
       }finally{b.disabled=!supplementRoom()}
     }
-    case 'stopSupplement':if(embeddedRoom?.mode==='supplement')endEmbedded();return api('bili/supplement',{room:bili.room,enabled:false});
+    case 'stopSupplement':return api('bili/supplement',{room:bili.room,enabled:false});
     case 'relayInstall':case 'relayStart':return relayDialog(b.dataset.act==='relayStart',$('.relay-tabs')?.dataset.supplementRoom);
     case 'copyEdge':case 'copyChrome':{
       const url=b.dataset.act==='copyEdge'?'edge://extensions/':'chrome://extensions/';
@@ -2031,9 +2056,8 @@ async function buttonAction(b){
       if(b.isConnected){const label=b.querySelector('span');label.textContent='已复制';setTimeout(()=>{label.textContent='复制地址'},2200)}
       return;
     }
-    case 'useRelay':biliMode='relay';drawControls(true);return;
+    case 'useRelay':return extensionRelay();
     case 'relayCopy':
-      endEmbedded();
       if($('.relay-tabs')?.dataset.supplementRoom){
         await api('bili/supplement',{room:$('.relay-tabs').dataset.supplementRoom,enabled:true});
       }else if(bili.mode!=='relay'){
@@ -2041,18 +2065,23 @@ async function buttonAction(b){
       }
       return copy(conn.port+':'+conn.relay,'转发码已复制。现在切换到 B 站直播间，打开蒲瓜扩展。');
     case 'connect':{
-      if(biliMode==='public'&&!val('room'))throw Error('请填写 B 站房间号');
-      const body={mode:biliMode,room:val('room'),history:$('#history')?.checked,useRoomPage:$('#roomPage')?.checked,appId:val('appId'),key:val('bkey'),secret:val('secret'),code:val('code')};
+      const room=val('room'),byRoom=biliMode==='public';
+      if(byRoom&&!readRoomNumber(room)){
+        $('#room')?.focus();
+        throw Error(room?'请输入数字房间号或 live.bilibili.com 的直播间链接':'请填写 B 站房间号');
+      }
+      const body=byRoom?{mode:'public',room,history:replayRecent,autoSupplement:embeddedAvailable()&&autoSupplement,
+        useRoomPage:!embeddedAvailable()&&!!$('#roomPage')?.checked}:
+        {mode:'open',appId:val('appId'),key:val('bkey'),secret:val('secret'),code:val('code')};
       b.disabled=true;
       try{
-        endEmbedded();
+        if(byRoom)roomDraft=room;
         await api('bili',body);
         for(const el of all('#controls input[type="password"]'))el.value='';
-        if(body.mode==='relay'&&conn.relay)await copy(conn.port+':'+conn.relay,'已开启接收，去直播间扩展粘贴转发码');
       }finally{b.disabled=false}
       return;
     }
-    case 'disconnect':endEmbedded();voice.reader.clear();return api('bili',{mode:'idle'});
+    case 'disconnect':voice.reader.clear();return api('bili',{mode:'idle'});
     case 'sendTest':await api('chat/send',{text:val('testText'),user:c.streamer||'主播'});$('#testText').value='';toast(draft?'已发送到预览':'已发送到出画页');return;
     case 'clearChat':await api('chat/clear',{});toast(demo&&bili.mode==='idle'?'已清屏。控制台示例可用预览开关关闭':'已清空弹幕');return;
     case 'autoMusic':await api('music/auto',{mode:platform,lookup:$('#lookup').checked});return;
@@ -2178,7 +2207,7 @@ document.addEventListener('input',e=>{
   if(el.id==='searchLayers')return filterLibrary(el.value);
   if(el.id==='layerFilter'){filterLayers(el.value);return}
   if(el.id==='inspectorSearch'){filterInspector(el.value);return}
-  if(el.id==='room'){roomDrafts[biliMode]=el.value;return}
+  if(el.id==='room'){roomDraft=el.value;return}
   if(el.id==='history'){replayRecent=el.checked;return}
   if(el.id==='roomPage'){useRoomPage=el.checked;return}
   if(el.id==='lyricsEditor')return put('#lyricCount','识别到 '+parseLrc(el.value).length+' 行');
@@ -2204,6 +2233,11 @@ document.addEventListener('compositionend',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target,k=el.dataset.setting;
+  if(el.id==='autoSupplement'){
+    el.disabled=true;
+    setAutoSupplement(el.checked).catch(err=>{el.checked=autoSupplement;report(err)}).finally(()=>el.disabled=false);
+    return;
+  }
   if(el.closest('#outputChecks'))return refreshOutput('custom');
   if(el.id==='layerTarget'){targets[activeKind()]=el.value;drawControls();return}
   if(el.dataset.cardOn){
@@ -2237,6 +2271,9 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.defaultPrevented||$('#cropbox').open||!c||document.querySelector('dialog[open]:not(#modal)'))return;
+  if(e.key==='Enter'&&e.target.id==='room'&&!modal.open){
+    e.preventDefault();$('[data-act="connect"]')?.click();return;
+  }
   if(modal.open){
     if(e.key==='Enter'&&e.target.id==='sceneName'){e.preventDefault();$('#modal [data-act=confirmScene]')?.click()}
     if(e.key==='Enter'&&e.target.id==='componentName'){e.preventDefault();$('#modal [data-act=acceptName]')?.click()}

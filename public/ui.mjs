@@ -120,18 +120,43 @@ function supplementSteps(local){
   </ol>
   <p class="note">看到「网页补收中」就接通了。只统计额外收到的新弹幕，补收 0 条也可能正常。刷新直播页后，再点一次「转发此房间」。</p>`;
 }
-function supplementSection(local,embedded=false){
-  if(!local)return `<details class="source-options supplement-intro"><summary>网页补收 · 减少漏弹幕</summary><p class="note">房间号漏收时，可从同一直播间的网页聊天区补充弹幕，同时保留礼物等互动。</p>${supplementSteps(false)}</details>`;
-  return `<section id="chatSupplement" tabindex="-1" aria-labelledby="supplementTitle">
-    <div class="supplement-heading"><h3 id="supplementTitle">${icon('signal',18)}<span>网页补收 · 减少漏弹幕</span></h3>
-      <span id="supplementState"></span></div>
-    <p id="supplementNote" role="status"></p>
-    ${embedded?`<div class="room-embed">
-      <p>在内置直播间补收聊天区里的新弹幕，保留房间号连接的礼物等互动。</p>
-      ${btn('embeddedSupplement','btv','打开直播间并补收','primary full','打开直播间并补收','disabled')}
-      <details class="source-options"><summary>使用 Edge 或 Chrome 扩展</summary>${supplementSteps(true)}</details>
-    </div>`:sourceHelp('supplement')+supplementSteps(true)}
-  </section>`;
+function roomControls(bili,conn){
+  const embedded=!!(globalThis.puguaRoomHost&&conn.local&&conn.relay&&!conn.publicMode);
+  const login=embedded?btn('loginRoom','btv','登录 B 站','linklike room-login'):'';
+  const current=['public','relay'].includes(bili.mode)?bili.room||'':'';
+  return `<div class="field room-entry">
+    ${label('<label for="room">B 站直播间</label>',login)}
+    ${embedded?'<small class="note">无需登录即可连接，登录后可显示更完整的昵称、头像和表情。</small>':''}
+    ${input('room',current,'房间号或 live.bilibili.com 链接','text','enterkeyhint="go"')}
+  </div>
+  <div class="pair actions room-actions">${btn('connect','signal','连接直播间','primary')}${btn('disconnect','','断开','secondary')}</div>
+  ${embedded?`<section id="chatSupplement" aria-labelledby="supplementTitle">
+      <div class="supplement-heading"><h3 id="supplementTitle">${icon('btv',18)}<span>内置直播间</span></h3>
+        <span id="supplementState"></span></div>
+      <p id="supplementNote" role="status"></p>
+      ${btn('showRoom','monitor','查看直播间','secondary full','查看直播间','hidden')}
+    </section>`:tip('输入房间号即可接收弹幕和礼物等互动。需要补收弹幕时，请在高级设置里选择浏览器扩展。')}
+  <details class="source-options room-advanced" id="roomAdvanced">
+    <summary>高级设置</summary>
+    <div class="room-settings">
+      ${embedded?'<label class="checkline"><input type="checkbox" id="autoSupplement" checked>连接时自动补收弹幕</label>':''}
+      <label class="checkline"><input type="checkbox" id="history" checked>连接时显示最近的弹幕</label>
+      ${!embedded&&conn.roomBrowser?'<label class="checkline"><input type="checkbox" id="roomPage" checked>实时连接不可用时启用独立浏览器</label>':''}
+      ${conn.relay?`<details class="source-options room-backup">
+        <summary>使用 Edge 或 Chrome 扩展</summary>
+        <p class="note">需要使用外部浏览器时，可让扩展接手补收。也可单独开启网页转发，只接收聊天区的弹幕。</p>
+        ${embedded?'':'<p id="supplementNote" role="status"></p>'}
+        ${supplementSteps(true)}
+        ${btn('showRelay','link','安装步骤和转发码','secondary full')}
+        ${btn('useRelay','copy','仅使用扩展转发弹幕','secondary full')}
+      </details>`:conn.publicMode?`${btn('devices','link','管理直播电脑','secondary full')}${btn('useRelay','link','从直播电脑接收转发','secondary full')}`:
+        tip('请在直播电脑的本地控制台管理补收。')}
+      <details class="source-options"><summary>弹幕是如何接收的？</summary>
+        <p class="note">房间号连接接收实时弹幕和礼物等互动。补收仅添加缺少的弹幕，同一条消息会尽量合并昵称、头像和表情。</p>
+        ${sourceHelp('recent',true)}${!embedded&&conn.roomBrowser?sourceHelp('page',true):''}
+      </details>
+    </div>
+  </details>`;
 }
 export function connectPane(c,area,mode,bili,conn,voice=''){
   let body='';
@@ -141,46 +166,23 @@ export function connectPane(c,area,mode,bili,conn,voice=''){
         <div class="inline-form queue-actions">${btn('burstTest','play','连发 5 条','secondary')}${btn('stopBurst','stop','停止连发','linklike')}<small class="dim">按 1.2 秒间隔模拟队列</small></div>
         <p class="note">仅在预览里显示。请到「场景编辑 → 组件」选择图层，调整头像、头衔和显示方式。</p>`,btn('clearChat','trash','清屏','linklike'))}
       ${line}
-      <div class="live-callout"><strong>连接 B 站直播间</strong><p>本地版支持房间号、网页转发和直播开放平台，可把新消息同步到 OBS/B站直播姬。</p>
-      <details class="source-options"><summary>本地版怎么选弹幕来源？</summary>${Object.keys(sourceNotes).map(id=>sourceHelp(id,true)).join('')}</details>
-      ${supplementSection(false)}
+      <div class="live-callout"><strong>连接 B 站直播间</strong><p>本地版支持房间号和直播开放平台，可把新消息同步到 OBS/B站直播姬。</p>
+      <details class="source-options"><summary>本地版怎么选弹幕来源？</summary>${['public','open'].map(id=>sourceHelp(id,true)).join('')}</details>
+      <details class="source-options supplement-intro"><summary>网页补收 · 减少漏弹幕</summary><p class="note">Windows 独立控制台输入一次房间号，即可自动补收弹幕。外部扩展可在高级设置里启用。</p></details>
       ${btn('obs','signal','下载本地版','secondary full')}</div>`;
   }else{
-    const open=mode==='open',relay=mode==='relay';
-    const embedded=!!(globalThis.puguaRoomHost&&conn.local&&conn.relay&&!conn.publicMode);
+    const open=mode==='open';
     body=`<div class="status-box"><div class="status-line" id="connectionState"></div><p id="connectionNote" role="status"></p><p id="reception" hidden></p><p id="portraitStats" translate="no" hidden></p></div>
-      ${segments('biliMode',[['public','房间号'],['relay','网页转发'],['open','开放平台']],mode,true)}
-      ${relay&&embedded?'':sourceHelp(mode)}
-      ${open?`${conn.hasCredentials?'':`${field('appId','项目 ID','','App ID') }
+      ${segments('biliMode',[['public','房间号'],['open','直播开放平台']],open?'open':'public',true,'room-modes')}
+      ${open?`${sourceHelp('open')}${conn.hasCredentials?'':`${field('appId','项目 ID','','App ID')}
         ${field('bkey','开发密钥 ID','','Access Key ID','password')}
         ${field('secret','开发密钥','','Access Key Secret','password')}`}
-        <label class="field">${label('主播身份码','<a href="https://play-live.bilibili.com/" rel="noreferrer" target="_blank">去获取 ↗</a>') }
+        <label class="field">${label('主播身份码','<a href="https://play-live.bilibili.com/" rel="noreferrer" target="_blank">去获取 ↗</a>')}
         ${input('code','','在直播互动应用中心获取','password')}</label>
-        ${tip('使用直播开放平台的项目和开发密钥。只在本机或 HTTPS 站点输入，网页不会把密钥写入配置文件。')}`:
-        `${relay?field('room',embedded?'B 站直播间':'限定房间号（可留空）',bili.mode===mode?bili.room||'':'',embedded?'房间号或 live.bilibili.com 链接':'留空时跟随你选择的第一个房间'):
-         `<div class="field">${label('<label for="room">B 站直播间</label>',conn.relay?btn('jumpSupplement','signal','漏弹幕？试试网页补收','linklike supplement-jump','漏弹幕？试试网页补收','aria-controls="chatSupplement"'):'')}
-         ${input('room',bili.mode===mode?bili.room||'':'','房间号或 live.bilibili.com 链接')}</div>`}
-         ${relay&&embedded?`<div class="room-embed">
-           ${btn('embeddedRelay','btv','打开直播间并转发','primary full')}
-           <p>内置转发已就绪，无需安装扩展或复制转发码。打开直播间后，展开聊天区即可切回控制台。</p>
-           <p class="note">只转发新弹幕，礼物、上舰等互动请用房间号连接。需要完整昵称时，可在内置直播间登录 B 站。</p>
-           <details class="source-options"><summary>使用 Edge 或 Chrome 扩展</summary>
-             ${btn('showRelay','link','安装步骤和转发码','secondary full')}
-             ${btn('connect','copy','接收并复制转发码','secondary full')}
-           </details></div>`:relay?`${tip('想看完整昵称，可先在浏览器中登录 B 站。刷新直播页后请重新点「转发此房间」。')}
-          ${conn.publicMode?btn('devices','link','管理直播电脑','secondary full'):conn.relay?btn('showRelay','link','安装步骤和转发码','secondary full'):tip('请在直播电脑上打开本地控制台获取转发码。')}`:
-           `<label class="checkline"><input type="checkbox" id="history" checked>连接时显示最近的弹幕</label>
-            ${conn.roomBrowser?`<label class="checkline"><input type="checkbox" id="roomPage" checked>实时连接不可用时启用独立浏览器</label>
-              ${tip('自动用临时、静音的 Edge 或 Chrome 读取该房间的公开聊天。无需扩展，不使用你的登录信息，断开后关闭。')}`:
-              tip('优先连接实时弹幕。若平台未提供实时连接，每 5 秒检查一次近期记录，部分房间可能返回空列表。')}`}`}
-      <div class="${relay&&embedded?'':'pair '}actions">${relay&&embedded?'':btn('connect','signal',relay?(conn.relay?'接收并复制转发码':'接收转发'):'连接直播间','primary')}${btn('disconnect','','断开',relay&&embedded?'secondary full':'secondary')}</div>
-      ${mode==='public'?supplementSection(!!conn.relay,embedded):''}
-      ${mode==='public'?btn('useRelay','link','改用网页转发','secondary full','改用网页转发','hidden'):''}
-      ${mode==='public'?`<details class="source-options source-extra"><summary>房间号还有哪些补收方式？</summary>
-        ${sourceHelp('recent',true)}${conn.roomBrowser?sourceHelp('page',true):''}
-      </details>`:''}
+        ${tip('使用直播开放平台的项目和开发密钥。只在本机或 HTTPS 站点输入，网页不会把密钥写入配置文件。')}
+        <div class="pair actions">${btn('connect','signal','连接直播间','primary')}${btn('disconnect','','断开','secondary')}</div>`:roomControls(bili,conn)}
       <details class="source-options"><summary>昵称、表情或弹幕不全怎么办？</summary>
-        <p class="note">昵称｜在「场景编辑 → 组件」里选中弹幕图层，检查是否显示昵称。若仍有星号，确认登录后的直播网页能看到全名，再用网页转发或网页补收。</p>
+        <p class="note">昵称｜在「场景编辑 → 组件」里选中弹幕图层，检查是否显示昵称。昵称是否完整取决于直播间提供的信息。独立控制台可以点「登录 B 站」后再试。</p>
         <p class="note">头像｜用「房间号」接收实时头像，网页补收可按弹幕编号合并资料。主播发言可用本房间的公开头像。未提供头像时，默认不显示备用图标。</p>
         <p class="note">表情｜收到可用的图片就显示原图，缺图或加载失败时显示带「表情」标记的名称。</p>
         <p class="note">漏收｜先看「新弹幕」计数。计数增加却没显示时，先看「场景编辑 → 组件」里是否有可见的弹幕图层，再检查过滤词、自动淡出、条数和组件高度。计数也偏少时，可对照直播网页尝试补收。</p>

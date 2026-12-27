@@ -120,20 +120,35 @@ test('copied fallback portraits retain only the chat asset and keep independent 
   assert.match(layerInspector(changed,copy.id,0),/data-slot="chatIcon"/);
 });
 
-test('room supplement is discoverable before connecting, while other sources cannot start it',()=>{
-  const c=normalize({}),room=connectPane(c,'connect','public',{}, {relay:'test'});
-  assert.match(room,/漏弹幕？试试网页补收/);
-  assert.match(room,/建议：.*房间号\+网页补收.*大流量.*<dt>优势<\/dt>/);
-  assert.match(room,/网页补收 · 减少漏弹幕/);
-  assert.match(room,/data-act="activateSupplement"[^>]*disabled/);
-  assert.match(room,/查看安装图解/);assert.match(room,/app\/browser-bridge/);
-  assert.match(room,/转发此房间/);assert.match(room,/补收 0 条/);
-  assert.doesNotMatch(room,/id="chatSupplement"[^>]* hidden/);
-  for(const mode of ['open','relay'])assert.doesNotMatch(connectPane(c,'connect',mode,{}, {relay:'test'}),/data-act="activateSupplement"|source-advice/);
-  for(const conn of [{draft:true},{}]){
-    const html=connectPane(c,'connect','public',{},conn);
-    assert.match(html,/网页补收 · 减少漏弹幕/);assert.doesNotMatch(html,/data-act="activateSupplement"/);
+test('room ID and open platform are the only primary sources, with a desktop login and a collapsed fallback',t=>{
+  const c=normalize({}),conn={local:true,relay:'test',roomBrowser:true};
+  const original=globalThis.puguaRoomHost;
+  t.after(()=>{if(original===undefined)delete globalThis.puguaRoomHost;else globalThis.puguaRoomHost=original});
+  globalThis.puguaRoomHost=true;
+  for(const mode of ['public','relay','open']){
+    const html=connectPane(c,'connect',mode,{mode:'relay',room:'55'},conn);
+    assert.deepEqual([...html.matchAll(/data-act="biliMode" data-tab="([^"]+)"/g)].map(x=>x[1]),['public','open']);
+    assert.match(html,/直播开放平台/);
+    if(mode==='open'){
+      assert.match(html,/id="code"/);
+      assert.doesNotMatch(html,/data-act="loginRoom"|id="roomAdvanced"/);
+      continue;
+    }
+    assert.match(html,/id="room"[^>]*value="55"/);
+    assert.match(html,/data-act="loginRoom"/);
+    assert.match(html,/id="autoSupplement" checked/);
+    assert.doesNotMatch(html,/id="roomPage"|data-act="embeddedRelay"/);
+    assert.match(html,/<details [^>]*id="roomAdvanced">\s*<summary>高级设置<\/summary>/);
+    assert.match(html,/data-act="activateSupplement"[^>]*disabled/);
+    assert.match(html,/app\/browser-bridge/);
+    assert.ok(html.indexOf('id="roomAdvanced"')<html.indexOf('data-act="useRelay"'));
   }
+  delete globalThis.puguaRoomHost;
+  const browser=connectPane(c,'connect','public',{},conn);
+  assert.doesNotMatch(browser,/id="autoSupplement"|data-act="loginRoom"/);
+  assert.match(browser,/id="roomPage"/);
+  assert.match(browser,/data-act="activateSupplement"/);
+  assert.doesNotMatch(connectPane(c,'connect','public',{},{draft:true}),/data-act="connect"|id="roomAdvanced"/);
 });
 
 test('each slideshow has its own inspector, timing, crops, visibility and ordering',()=>{

@@ -226,6 +226,30 @@ test('waiting for broadcast avoids new socket attempts until live, then reconnec
   assert.ok(second.closed);assert.equal(b.jobs.size,0);assert.equal(sockets.length,2);
 });
 
+test('desktop starts the built-in supplement only while live and merges duplicate sources',async t=>{
+  const {b,sockets,tick,goLive,received}=fixture(t);
+  await b.switchTo({mode:'public',room:'https://live.bilibili.com/55',autoSupplement:true,useRoomPage:true});
+  assert.equal(b.info.state,'waiting');assert.equal(b.info.supplement,'');
+  goLive();await tick(60000);
+  assert.equal(b.info.supplement,'pending');assert.equal(b.info.autoSupplement,true);
+  assert.equal(b.info.room,'97531');assert.equal(b.info.shortRoom,'55');
+  const ws=sockets[0];ws.auth();
+  ws.receive(5,chatPacket('你好','same'));
+  const batch=await b.matchRelay({room:'55',chatReady:true,messages:[
+    {user:'张三',text:'你好',key:'dm:same'},{user:'李四',text:'晚上好',key:'dm:other'}]});
+  assert.equal(b.relay(batch),1);await tick(130);
+  assert.deepEqual(received.map(r=>r.text),['你好','晚上好']);
+  assert.equal(b.info.supplementCount,1);assert.equal(b.info.supplement,'online');
+  b.setSupplement('97531',true,false);
+  assert.equal(b.info.autoSupplement,false);assert.equal(b.info.supplement,'pending');
+  b.setSupplement('97531',true,true);
+  ws.receive(5,{cmd:'PREPARING'});assert.equal(b.info.supplement,'');assert.equal(b.info.canSupplement,false);
+  b.setSupplement('97531',false);
+  await tick(60000);
+  assert.equal(b.info.supplement,'');assert.equal(b.info.autoSupplement,false);
+  await b.switchTo({mode:'idle'});assert.equal(b.jobs.size,0);
+});
+
 test('silent but healthy room explains the wait and recovers on the first live message',async t=>{
   const {b,sockets,tick}=fixture(t,{live:true});
   await b.switchTo({mode:'public',room:'55'});
