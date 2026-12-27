@@ -2,12 +2,12 @@
 
 蒲瓜牌直播工具（Pugua Live）是一套面向 **哔哩哔哩（B站）直播** 与 **OBS / 直播姬透明浏览器源** 的直播画面工具：在网页上像做设计稿一样排版直播画面，在直播电脑上运行本地版接收真实弹幕、同步音乐歌词，并把实时画面交给 OBS 或 B站直播姬。
 
-当前版本：**本地版 V4.5**（独立版本线）。这里是它的独立仓库，包含完整源码、使用文档、更新公告和本地版发布包。
+当前版本：**本地版 V4.5.1**（独立版本线）。这里是它的独立仓库，包含完整源码、使用文档、更新公告和本地版发布包。
 
 ## 下载
 
 - 最新版：[Releases](https://github.com/Porgont/PuguaLive/releases/latest)
-- 当前版本 V4.5：[PuguaLive-4.5.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.5/PuguaLive-4.5.zip)（Windows x64 免安装，约 44 MB）
+- 当前版本 V4.5.1：[PuguaLive-4.5.1.zip](https://github.com/Porgont/PuguaLive/releases/download/v4.5.1/PuguaLive-4.5.1.zip)（Windows x64 免安装，约 44 MB）
 - 网页版入口：[https://cal.pugua.net/live/](https://cal.pugua.net/live/)（已冻结在 V4.3，可在线排版、试弹幕与预览）
 
 > 自 V4.3 起，本地版使用独立版本线，不再跟随 Conium Acid 工具箱版本号；后续直播工具的功能更新只在本仓库发布。
@@ -54,7 +54,7 @@
 
 ## 快速开始
 
-1. **下载并解压**：从 [Releases](https://github.com/Porgont/PuguaLive/releases/latest) 下载 `PuguaLive-4.5.zip`，完整解压到有写入权限的目录。
+1. **下载并解压**：从 [Releases](https://github.com/Porgont/PuguaLive/releases/latest) 下载 `PuguaLive-4.5.1.zip`，完整解压到有写入权限的目录。
 2. **启动本地版**：打开解压后的 `PuguaLive` 文件夹，双击 `蒲瓜牌直播工具.exe`。运行环境已随包附带，无需单独安装 Node.js；默认打开 WebView2 独立控制台。系统缺少 WebView2 运行时会自动改用默认浏览器。
 3. **在控制台编排画面**：
    - 在「场景编辑 → 组件」里添加或隐藏弹幕列表、互动卡片、全屏弹幕、公告板、倒计时等组件；
@@ -72,6 +72,8 @@
 
 - **数据位置**：首次启动会在程序目录创建 `data` 文件夹，配置、素材、场景、备份与访问密钥都保存在这里。`data` 内含密钥，请勿分享。
 - **升级方法**：先退出旧版并备份整个 `data` 文件夹；把新版完整解压到新目录，首次启动前将旧版 `data` 复制到新版 EXE 旁边即可保留场景和素材。新目录已有 `data` 时不要直接覆盖。
+- **硬件加速**　直接双击启动器即可。V4.5.1 在独立控制台启动时忽略环境变量中的 `--disable-gpu` 和 `--disable-gpu-compositing`，由 WebView2 自动选用可用的硬件加速。若遇黑屏或闪烁，右击托盘图标，勾选「兼容模式（软件渲染）」，结束直播后退出并重启生效。
+- **网页转发**　继续在安装了转发扩展的 Edge 或 Chrome 中打开 B 站直播间，展开聊天区并保持标签页打开。扩展直接连接本地服务，独立控制台可以收进托盘。
 - **窗口与托盘**　单击右下角的蒲瓜图标或再次双击程序，恢复同一个控制台。右击托盘图标，选「用浏览器打开控制台」，也能在浏览器中操作同一个本地服务。
 - **直播时点 ×**　「最小化到托盘」保留编辑状态并暂停预览绘制，直播输出继续。「关闭控制台」会退出程序并停止本地服务。「取消」返回编辑。关闭浏览器标签页不会停服。
 - **浏览器转发扩展**：需要补收网页可见的头像、昵称或礼物信息时，在本地版「网页转发 → 安装步骤和转发码」查看说明；扩展文件位于 `PuguaLive/app/browser-bridge`，在 `edge://extensions/` 或 `chrome://extensions/` 以开发者模式加载整个文件夹。
@@ -80,7 +82,7 @@
 ## 版本线与更新公告
 
 - 当前版本见 [`version.json`](version.json)，近期更新公告见 [`updates.json`](updates.json)，更早历史见 [`updates-archive.json`](updates-archive.json)。
-- 下一版本只会因直播工具自身的改动而发布，编号从现有 V4.5 往后递增（如 V4.6、V4.7）。
+- 下一版本只会因直播工具自身的改动而发布，编号从现有 V4.5.1 往后递增（如 V4.6、V4.7）。
 - 本地版会在启动时按设置检查更新，只提示新版本，不会自动安装；也可以手动从 Releases 下载新版压缩包。
 
 ## 编译 Windows 启动器

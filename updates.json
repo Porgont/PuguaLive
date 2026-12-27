@@ -1,5 +1,21 @@
 [
   {
+    "version": "4.5.1",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.5.1 · 修复独立控制台硬件加速被禁用的问题",
+    "notes": [
+      "独立窗口启动时忽略环境变量中禁用 GPU 和 GPU 合成的两个参数，让 WebView2 自动选择可用的硬件加速。直接双击程序即可，无需额外的启动脚本，不修改系统设置。",
+      "托盘增加「兼容模式（软件渲染）」。如果独立窗口出现黑屏、闪烁等显卡兼容问题，可以勾选后退出并重启直播工具。",
+      "网页转发仍使用 Edge 或 Chrome 扩展。保持直播间标签页打开，独立控制台可以最小化到托盘。"
+    ],
+    "en": [
+      "Pugua Live V4.5.1 · Restore hardware acceleration in the standalone console",
+      "The console ignores the two inherited GPU and GPU compositing disable flags at WebView2 startup. Launch the program normally without an extra script or changes to Windows settings.",
+      "If a graphics driver causes flickering or a blank screen, enable Compatibility mode (software rendering) in the tray menu and restart Pugua Live.",
+      "Web relay still uses the Edge or Chrome extension. Keep the live room tab open while the console is minimized to the system tray."
+    ]
+  },
+  {
     "version": "4.5",
     "date": "2026-12-28",
     "title": "蒲瓜牌直播工具 V4.5 · 独立控制台",

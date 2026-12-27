@@ -22,7 +22,7 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Conium Acid")]
 [assembly: AssemblyCopyright("Commanded by Conium Acid, Created by Chat GPT 6.3 Astra")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("4.5.0.0")]
+[assembly: AssemblyFileVersion("4.5.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace PuguaLive {
@@ -104,6 +104,7 @@ namespace PuguaLive {
     internal sealed class Preferences {
         [DataMember] public bool lan;
         [DataMember] public bool skipUpdateCheck;
+        [DataMember] public bool softwareRendering;
         [DataMember] public long checkedUtc;
         internal static readonly string FileName = Path.Combine(Program.Data, "desktop.json");
         internal static Preferences Load() {

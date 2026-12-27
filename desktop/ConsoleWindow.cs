@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -13,12 +14,14 @@ namespace PuguaLive {
         readonly Uri home;
         readonly Action quit, fallback;
         readonly Label status;
+        readonly bool softwareRendering;
         Control view;
         bool asking, failed;
         FormWindowState lastState = FormWindowState.Normal;
 
-        internal ConsoleWindow(string address, Icon logo, Version version, Action quit, Action fallback) {
+        internal ConsoleWindow(string address, Icon logo, Version version, Action quit, Action fallback, bool softwareRendering) {
             home = new Uri(address);
+            this.softwareRendering = softwareRendering;
             this.quit = quit;
             this.fallback = fallback;
             Text = Program.Name + "  ·  控制台   V" + version;
@@ -49,11 +52,57 @@ namespace PuguaLive {
             try { await LoadEditor(); }
             catch { UseBrowser(); }
         }
+        // Drop only complete GPU switches. Preserve quoted values, escaped quotes,
+        // unrelated arguments (including --disable-gpu-*) and the end of options.
+        internal static string AutoRenderingArguments(string args) {
+            if (string.IsNullOrEmpty(args)) return args;
+            var output = new StringBuilder(args.Length);
+            int start = 0;
+            bool removed = false, quoted = false;
+            int slashes = 0;
+            for (int i = 0; i <= args.Length; i++) {
+                if (i < args.Length) {
+                    char c = args[i];
+                    if (c == '\\') { slashes++; continue; }
+                    if (c == '"' && slashes % 2 == 0) quoted = !quoted;
+                    slashes = 0;
+                    if (quoted || !char.IsWhiteSpace(c)) continue;
+                }
+                string token = args.Substring(start, i - start).Trim('"');
+                if (token == "--") { output.Append(args, start, args.Length - start); break; }
+                if (token == "--disable-gpu" || token == "--disable-gpu-compositing") {
+                    removed = true;
+                } else {
+                    output.Append(args, start, i - start);
+                    if (i < args.Length) output.Append(args[i]);
+                }
+                start = i + 1;
+            }
+            if (!removed) return args;
+            return output.Length == 0 || string.IsNullOrWhiteSpace(output.ToString()) ? null : output.ToString();
+        }
+        async Task<CoreWebView2Environment> CreateEnvironment(string profile) {
+            if (softwareRendering) {
+                var options = new CoreWebView2EnvironmentOptions {
+                    AdditionalBrowserArguments = "--disable-gpu --disable-gpu-compositing"
+                };
+                return await CoreWebView2Environment.CreateAsync(null, profile, options);
+            }
+            const string key = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+            string inherited = Environment.GetEnvironmentVariable(key);
+            string local = AutoRenderingArguments(inherited);
+            if (local == inherited) return await CoreWebView2Environment.CreateAsync(null, profile);
+            // WebView2 appends inherited flags to its options. Limit the change
+            // to this process while creating the environment, even on failure.
+            Environment.SetEnvironmentVariable(key, local, EnvironmentVariableTarget.Process);
+            try { return await CoreWebView2Environment.CreateAsync(null, profile); }
+            finally { Environment.SetEnvironmentVariable(key, inherited, EnvironmentVariableTarget.Process); }
+        }
         async Task LoadEditor() {
             CoreWebView2Environment.SetLoaderDllFolderPath(Program.Runtime);
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                        "PuguaLive", "WebView2", Program.FolderId);
-            var environment = await CoreWebView2Environment.CreateAsync(null, profile);
+            var environment = await CreateEnvironment(profile);
             if (IsDisposed || Disposing) return;
             var web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
             view = web;

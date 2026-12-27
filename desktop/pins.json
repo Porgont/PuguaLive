@@ -1,7 +1,7 @@
 {
-  "sources": "95cc73f1717dcb61ee9d0c65fc12d8fc1dae38933488b104d279880da250abba",
+  "sources": "87959e0d702f658ec49a6a13d24efe208e2450faeb0f15d4a529e00795dbdd35",
   "files": {
-    "Launcher.exe": "c724ab223740172228200d3c3d60161a5cacfe1a33472d22ec7b5adf1fbe2825",
+    "Launcher.exe": "e463aa298a5ea3ae426e7af33d8b11a75b0905f28fde967c7d9601eac9c90b94",
     "node.exe": "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e",
     "Node-LICENSE.txt": "64baf6633cdbe45fcb8c0cabcb9c278b325b1ff1f828b51481d4e4e2b4c8c7c6",
     "Microsoft.Web.WebView2.Core.dll": "e6c517412c245c0f0d65fc494d4f7bf883eba3cfd7023c3f66cc1fe774ec0a22",

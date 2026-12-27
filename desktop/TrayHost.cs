@@ -16,7 +16,7 @@ namespace PuguaLive {
         readonly LiveService service;
         readonly Version version = Release.Installed();
         readonly Icon logo = Icon.ExtractAssociatedIcon(Program.Executable);
-        readonly ToolStripMenuItem startup, updates, lan, check;
+        readonly ToolStripMenuItem startup, updates, lan, check, software;
         readonly EventWaitHandle showEvent, quitEvent;
         bool closing, online, checking, background, browserPending, browserFallback;
         ConsoleWindow window;
@@ -59,6 +59,14 @@ namespace PuguaLive {
             Item(menu, "打开独立控制台", OpenConsole).Font = new Font(menu.Font, FontStyle.Bold);
             Item(menu, "用浏览器打开控制台", OpenBrowser);
             menu.Items.Add(new ToolStripSeparator());
+            software = Item(menu, "兼容模式（软件渲染）", () => {
+                prefs.softwareRendering = !prefs.softwareRendering;
+                try { prefs.Save(); }
+                catch { prefs.softwareRendering = !prefs.softwareRendering; throw; }
+                var mode = prefs.softwareRendering ? "软件渲染" : "自动硬件加速";
+                Hint("已选择" + mode + (window == null ? "，下次打开独立控制台时生效。" : "，请在直播结束后退出并重启工具。"));
+            });
+            software.ToolTipText = "默认由 WebView2 自动选择硬件加速，遇到显卡兼容问题时可改用软件渲染。";
             startup = Item(menu, "开机启动，收起到托盘", () => {
                 login.Set(!login.Enabled());
                 Hint(login.Enabled() ? "下次登录 Windows 时自动启动。" : "已关闭开机启动。");
@@ -97,6 +105,7 @@ namespace PuguaLive {
         void RefreshMenu() {
             lan.Checked = prefs.lan;
             updates.Checked = !prefs.skipUpdateCheck;
+            software.Checked = prefs.softwareRendering;
             try { startup.Checked = login.Enabled(); }
             catch { startup.Enabled = false; }
         }
@@ -132,7 +141,7 @@ namespace PuguaLive {
             if (browserFallback) { OpenBrowser(); return; }
             try {
                 if (window == null || window.IsDisposed) {
-                    window = new ConsoleWindow(service.Address, logo, version, ExitThread, Fallback);
+                    window = new ConsoleWindow(service.Address, logo, version, ExitThread, Fallback, prefs.softwareRendering);
                 }
                 window.ShowConsole();
             } catch { Fallback(); }
