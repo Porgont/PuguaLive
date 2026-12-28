@@ -78,7 +78,9 @@ export function styleExtra(el,v,g,r,style={}){
   if(isClip(v.kind))prop('fit',v.fit);
   if(v.kind==='spectrum'){
     // Bound the backing store even for a full-screen 4K layer.
-    const canvas=el.querySelector('canvas'),scale=Math.min(1,1280/r.w,720/r.h);
+    const mode=el.closest?.('.live-stage')?.dataset.performance;
+    const cap=mode==='low'?640:mode==='quality'?1920:1280;
+    const canvas=el.querySelector('canvas'),scale=Math.min(1,cap/r.w,cap*9/16/r.h);
     canvas.width=Math.max(1,Math.round(r.w*scale));canvas.height=Math.max(1,Math.round(r.h*scale));
   }
 }
@@ -329,10 +331,11 @@ export class ExtraPlayback{
     );
   }
   wake(){
-    if(this.frameId||!this.needsFrame())return;
+    if(this.frameId||this.wait||!this.needsFrame())return;
     this.frameId=requestAnimationFrame(this.next);
   }
   pause(){
+    clearTimeout(this.wait);this.wait=0;
     if(this.frameId){cancelAnimationFrame(this.frameId);this.frameId=0}
   }
   receive(type,value){
@@ -340,9 +343,11 @@ export class ExtraPlayback{
       this.bands=value?.length?value:null;this.until=performance.now()+900;
       this.wake();return;
     }
+    if(!['snapshot','music','ranking','bili'].includes(type))return;
     for(const {v,el} of this.items){
       if(v.kind==='ranking'&&['snapshot','ranking','bili'].includes(type))drawRanking(el,v,this.stage);
       if(v.kind==='vinyl'&&['snapshot','music'].includes(type))drawDisc(el,v,this.stage,this.url);
+      if(type!=='snapshot')continue;
       if(v.kind==='sticker'){
         const b=el.querySelector('b');
         if(b){
@@ -372,13 +377,19 @@ export class ExtraPlayback{
     this.frameId=0;
     if(this.stage.suspended||this.stage.hidden)return;
     const stamp=performance.now(),now=this.stage.now();
-    const bands=stamp<this.until?this.bands:null,paint=!this.last||stamp-this.last>=32;
+    const bands=stamp<this.until?this.bands:null,mode=this.stage.c.performanceMode;
+    const interval=mode==='low'?1000/15:mode==='quality'?1000/60:1000/30;
+    const paint=!this.last||stamp-this.last>=interval-1;
     for(const e of this.items){
-      if(e.v.kind==='gif')e.clip.seek(clipMs(e.v,now));
+      if(e.v.kind==='gif'&&paint)e.clip.seek(clipMs(e.v,now));
       if(e.v.kind==='spectrum'&&paint)paintSpectrum(e,bands,this.stage.example,stamp);
     }
     if(paint)this.last=stamp;
-    if(this.needsFrame())this.frameId=requestAnimationFrame(this.next);
+    if(!this.needsFrame())return;
+    // Sleep between paints instead of running a callback at monitor refresh rate.
+    const delay=interval-12-(performance.now()-this.last);
+    if(delay>5)this.wait=setTimeout(()=>{this.wait=0;this.wake()},delay);
+    else this.frameId=requestAnimationFrame(this.next);
   }
   tick(){
     const now=this.stage.now();

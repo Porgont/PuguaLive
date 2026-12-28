@@ -130,8 +130,12 @@ test('guest event packets and open platform packets retain only public display f
   const sc=publicMessage({cmd:'SUPER_CHAT_MESSAGE',data:{user_info:{uname:'留言',face},price:30,message:'你好',id:2}});
   assert.equal(sc.price,30);assert.equal(sc.text,'你好');assert.equal(sc.profile.face,face);
   const follow=type=>publicMessage({cmd:'INTERACT_WORD',data:{msg_type:type,uname:'新朋友'}});
-  assert.equal(follow(2).type,'follow');assert.equal(follow(1),undefined);assert.equal(follow(3),undefined);
+  assert.equal(follow(2).type,'follow');assert.equal(follow(1).type,'enter');assert.equal(follow(3),undefined);
   const official=(command,data)=>fromEvent({cmd:'LIVE_OPEN_PLATFORM_'+command,data});
+  assert.equal(official('LIKE',{uname:'新朋友'}).type,'like');
+  assert.equal(official('LIVE_ROOM_ENTER',{uname:'新朋友'}).type,'enter');
+  assert.equal(publicMessage({cmd:'LIKE_INFO_V3_CLICK',data:{uname:'新朋友'}}).type,'like');
+  assert.equal(publicMessage({cmd:'LIKE_INFO_V3_UPDATE',data:{click_count:15}}),undefined);
   assert.equal(official('GUARD',{user_info:{uname:'小明'},guard_level:1}).text,'开通了总督');
   assert.equal(official('SUPER_CHAT',{rmb:100,message:'哈'}).price,100);
   assert.equal(official('SEND_GIFT',{gift_num:4,gift_name:'花'}).count,4);

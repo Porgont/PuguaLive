@@ -17,6 +17,7 @@ namespace PuguaLive {
         bool roomSelected, roomReady, roomEnglish;
         string roomNumber, roomAlias;
         bool playingRoom;
+        int roomFailures, roomNavigation;
         Form signIn;
 
         bool EditorPage(string source) {
@@ -110,6 +111,7 @@ namespace PuguaLive {
             if (roomView == null) return;
             var old = roomView;
             roomView = null;
+            roomNavigation++;roomFailures = 0;
             roomSelected = roomReady = playingRoom = false;
             roomBar?.Dispose();
             roomBar = null;
@@ -119,6 +121,23 @@ namespace PuguaLive {
         }
         bool Current(WebView2 web) {
             return !IsDisposed && !Disposing && web == roomView && !web.IsDisposed;
+        }
+        // Only retry a failed network navigation in the selected room. A
+        // manual refresh, room switch or disconnect invalidates the pending job.
+        async void RetryRoom(WebView2 web) {
+            if (!Current(web) || !roomReady) return;
+            int ticket = ++roomNavigation;
+            int seconds = Math.Min(60, 4 << Math.Min(4, roomFailures++));
+            ReportRoom("retry-" + seconds);
+            for (int left = seconds; left > 0; --left) {
+                if (ticket != roomNavigation || !Current(web) || !roomReady) return;
+                if (roomSelected) roomState.Text = Local(left + " 秒后重连", "Reconnecting in " + left + "s");
+                await Task.Delay(1000);
+            }
+            if (ticket != roomNavigation || !Current(web) || !roomReady) return;
+            try { web.CoreWebView2.Navigate(RoomAddress); }
+            catch (InvalidOperationException) { FailRoom(web); }
+            catch (System.Runtime.InteropServices.COMException) { FailRoom(web); }
         }
         void FailRoom(WebView2 web) {
             if (Current(web)) BeginInvoke((Action)(() => { if (Current(web)) CloseRoom("failed"); }));
@@ -275,10 +294,9 @@ namespace PuguaLive {
                 core.NavigationStarting += (s,e) => {
                     if (!Current(web)) { e.Cancel = true; return; }
                     if (!roomReady) { e.Cancel = e.Uri != setup; return; }
-                    if (!RoomUrl(e.Uri)) {
-                        e.Cancel = true;
-                        roomState.Text = Local("请在控制台切换直播间", "Switch rooms in Console");
-                    }
+                    if (RoomUrl(e.Uri)) { roomNavigation++; return; }
+                    e.Cancel = true;
+                    roomState.Text = Local("请在控制台切换直播间", "Switch rooms in Console");
                 };
                 core.NewWindowRequested += (s,e) => {
                     e.Handled = true;
@@ -304,9 +322,22 @@ namespace PuguaLive {
                 core.NavigationCompleted += (s,e) => {
                     if (!Current(web)) return;
                     if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) {
+                        switch (e.WebErrorStatus) {
+                            case CoreWebView2WebErrorStatus.CannotConnect:
+                            case CoreWebView2WebErrorStatus.ConnectionAborted:
+                            case CoreWebView2WebErrorStatus.ConnectionReset:
+                            case CoreWebView2WebErrorStatus.Disconnected:
+                            case CoreWebView2WebErrorStatus.HostNameNotResolved:
+                            case CoreWebView2WebErrorStatus.Timeout:
+                            case CoreWebView2WebErrorStatus.ServerUnreachable:
+                                if (roomReady) { RetryRoom(web); return; }
+                                break;
+                        }
                         FailRoom(web);
-                    } else if (e.IsSuccess && roomReady && RoomUrl(core.Source))
+                    } else if (e.IsSuccess && roomReady && RoomUrl(core.Source)) {
+                        roomFailures = 0; ReportRoom("on");
                         roomState.Text = Local("请保持聊天区展开", "Keep chat open");
+                    }
                 };
                 core.ProcessFailed += (s,e) => {
                     if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited ||

@@ -542,14 +542,15 @@ export class Stage {
   set(c,example=false){
     if(this.suspended){this.c=c;this.example=example;return}
     // Editor-only metadata never affects the live canvas; skip serializing large scene/preset libraries.
-    const {layoutGuides,sceneBook,appearancePresets,groupPresets,...visibleState}=c;
+    const {layoutGuides,sceneBook,appearancePresets,groupPresets,blocked,eventRules,sceneLayouts,...visibleState}=c;
     const key=JSON.stringify([visibleState,example]);if(key===this.key){this.c=c;return}
     this.key=key;
     const sceneNow=c.currentScene||c.scene||'game';
     const sceneChanged=this.lastScene!==null&&this.lastScene!==sceneNow;
     this.c=c;this.el.lang=c.language==='en'?'en':'zh-CN';this.example=example;
     const g=this.g=geometry(c), skin=skins[c.skin];
-    this.el.className='live-stage'+(c.effects?' animate':'')+(c.skin==='night'?' night':'')+(g.portrait?' vertical':'')+(c.decor?' decorated':'');
+    this.el.dataset.performance=c.performanceMode||'balanced';
+    this.el.className='live-stage'+(c.effects&&c.performanceMode!=='low'?' animate':'')+(c.skin==='night'?' night':'')+(g.portrait?' vertical':'')+(c.decor?' decorated':'');
     this.el.style.cssText=`width:${g.w}px;height:${g.h}px;font-size:${g.u}px;--u:${g.u}px;--ink:${skin.ink};--back:${skin.bg};--paper:${skin.paper};--a:${c.accent||skin.accent};--b:${skin.accent2};--m:${skin.soft};--glass:${c.glass}%;--blur:${c.blur*g.u}px;`;
     const {paper,accent2:b}=skin;
     const paint={
@@ -561,7 +562,7 @@ export class Stage {
     };
     for(const [name,color] of Object.entries(paint))this.el.style.setProperty('--'+name,color);
     this.el.innerHTML=stageMarkup(c,g,example,this.parts,id=>this.visible(id));
-    if(sceneChanged&&c.sceneTransition&&c.sceneTransition!=='none'){
+    if(sceneChanged&&c.performanceMode!=='low'&&c.sceneTransition&&c.sceneTransition!=='none'){
       const mask=document.createElement('div');mask.className='scene-transition-mask trans-'+(c.sceneTransition||'fade');
       mask.style.setProperty('--trans-ms',Math.max(100,Math.min(2000,Number(c.sceneTransitionMs)||450))+'ms');
       this.el.append(mask);setTimeout(()=>mask.remove(),2400);
@@ -631,7 +632,11 @@ export class Stage {
   }
   syncTicker(){
     const need=this.needsTick();
-    if(need&&!this.ticker)this.ticker=setInterval(()=>this.tick(),250);
+    const ms=this.c?.performanceMode==='low'?500:this.c?.performanceMode==='quality'?160:250;
+    if(need&&(!this.ticker||this.interval!==ms)){
+      clearInterval(this.ticker);this.interval=ms;
+      this.ticker=setInterval(()=>this.tick(),ms);
+    }
     else if(!need&&this.ticker){clearInterval(this.ticker);this.ticker=0}
   }
   effectsFor(id){return this.players.get(isInstance(this.c,id)?id:'main')?.effects}
@@ -639,11 +644,14 @@ export class Stage {
   tick(){for(const player of this.players.values())player.tick();this.extras.tick()}
   receive(event,value){
     if(event==='spectrum')return this.extras.receive(event,value);
+    const changedMode=event==='bili'&&this.state.bili?.mode!==value.mode;
     if(event==='snapshot'){
       this.state=value;this.delta=value.now-Date.now();this.rowTime=Date.now();
     }else if(event==='clock'){this.delta=value-Date.now()}
     else this.state[event]=value;
+    if(this.suspended||event==='bili'&&!changedMode)return;
     this.extras.receive(event,value);
+    if(!['messages','snapshot','bili','music'].includes(event))return;
     for(const player of this.players.values()){
       if((event==='messages'||event==='snapshot')&&player.effects.track)
         player.effects.receive(this.state.messages||[],event==='snapshot');
@@ -704,7 +712,7 @@ class WidgetPlayback{
   }
   querySelector(q){return this.get(q)}
   scrollOverflow(el,speed=1){
-    if(!el||!this.c.effects||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(!el||!this.c.effects||this.c.performanceMode==='low'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const travel=el.scrollWidth-el.clientWidth;
     if(travel<=3)return;
     const span=document.createElement('span');
@@ -978,9 +986,9 @@ class WidgetPlayback{
   }
 }
 
-export function listen(role,onEvent,onStatus){
-  const sse=new EventSource('./api/events?role='+role);
-  for(const k of ['snapshot','config','bili','music','messages','clock','device','ranking','spectrum'])sse.addEventListener(k,e=>onEvent(k,JSON.parse(e.data)));
+export function listen(role,onEvent,onStatus,params={}){
+  const sse=new EventSource('./api/events?'+new URLSearchParams({role,...params}));
+  for(const k of ['snapshot','config','bili','music','messages','clock','device','ranking','spectrum','notice'])sse.addEventListener(k,e=>onEvent(k,JSON.parse(e.data)));
   sse.onopen=()=>onStatus?.(true);
   sse.onerror=()=>onStatus?.(false);
   return sse;

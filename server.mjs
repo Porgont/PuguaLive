@@ -9,7 +9,9 @@ import {desktopIndex} from './lib/news.mjs';
 import {Connector} from './lib/connector.mjs';
 import {DeviceHub,chatBatch} from './lib/device.mjs';
 import {InteractionBoard,fileId,maxVideoBytes} from './public/widgets.mjs';
-import {openStudio} from './public/scenes.mjs';
+import {Outputs} from './lib/output-status.mjs';
+import {EventRules,SessionStats} from './lib/live-session.mjs';
+import {openStudio,switchScene} from './public/scenes.mjs';
 import {PlateCounter} from './public/plates.mjs';
 import {applySettings,outputParts,safeText} from './public/core.mjs';
 import {Music,search,enrich} from './lib/music.mjs';
@@ -76,43 +78,85 @@ if(!keys.stop){keys.stop=random();store(serverKeys,keys)}
 const pin=process.env.HOSHI_PASSWORD||String(randomInt(100000,1000000));
 const session=random(), peers=new Set();
 let config=openStudio(load(file,{})),version=0, messages=[];
-let lastBackupDay='';
-function backupConfig(force=false){
-  try{
-    const day=new Date().toISOString().slice(0,10);
-    const target=path.join(backups,'config-'+day+'.json');
-    if(!force&&lastBackupDay===day&&fs.existsSync(target))return;
-    fs.mkdirSync(backups,{recursive:true});
-    if(force||!fs.existsSync(target))store(target,config);
-    lastBackupDay=day;
-    const files=fs.readdirSync(backups).filter(f=>/^config-.+\.json$/.test(f)).sort();
-    for(const old of files.slice(0,Math.max(0,files.length-10))){
-      try{fs.unlinkSync(path.join(backups,old))}catch{}
-    }
-  }catch{}
+// Keep the ten daily copies readable by earlier releases. Recent edits are
+// independent of the browser profile and never contain session or pairing keys.
+const dailyPattern=/^config-\d{4}-\d{2}-\d{2}\.json$/;
+const versionPattern=/^scene-(\d{13})-(auto|manual|restore)-[0-9a-f]{8}\.json$/;
+let lastBackupDay='',backupTimer,lastAuto=0,backupIssue=false,lastStamp=0;
+function backupIndex(){
+  fs.mkdirSync(backups,{recursive:true});
+  const list=[];
+  for(const entry of fs.readdirSync(backups,{withFileTypes:true})){
+    const id=entry.name,match=versionPattern.exec(id);
+    if(!entry.isFile()||(!match&&!dailyPattern.test(id)))continue;
+    const stat=fs.statSync(path.join(backups,id));
+    list.push({id,ts:match?Number(match[1]):Math.floor(stat.mtimeMs),kind:match?.[2]||'daily',bytes:stat.size});
+  }
+  return list.sort((a,b)=>b.ts-a.ts);
 }
-backupConfig();
+function saveBackup(kind){
+  const day=new Date().toISOString().slice(0,10);
+  if(kind==='daily'&&lastBackupDay===day)return;
+  fs.mkdirSync(backups,{recursive:true});
+  const daily=kind==='daily';
+  lastStamp=Math.max(lastStamp+1,Date.now());
+  const id=daily?'config-'+day+'.json':'scene-'+lastStamp+'-'+kind+'-'+randomBytes(4).toString('hex')+'.json';
+  const target=path.join(backups,id);
+  if(!daily||!fs.existsSync(target))store(target,config);
+  if(daily)lastBackupDay=day;
+  else {lastAuto=Date.now();clearTimeout(backupTimer);backupTimer=null}
+  backupIssue=false;
+  const own=backupIndex().filter(row=>(row.kind==='daily')===daily);
+  for(const old of own.slice(daily?10:20)){
+    try{fs.unlinkSync(path.join(backups,old.id))}catch{backupIssue=true}
+  }
+  return id;
+}
+function autoBackup(kind){
+  try{saveBackup(kind)}catch{backupIssue=true}
+}
+function scheduleBackup(){
+  // Coalesce slider and drag updates, even during a long editing session.
+  if(backupTimer)return;
+  backupTimer=setTimeout(()=>{backupTimer=null;autoBackup('auto')},Math.max(2400,lastAuto+30000-Date.now()));
+  backupTimer.unref();
+}
+function readBackup(id){
+  if(typeof id!=='string'||!backupIndex().some(x=>x.id===id))throw fail('备份不存在，请刷新列表。',404);
+  try{
+    const raw=load(path.join(backups,id),null);
+    if(!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.scene!=='string'||
+       (raw.sceneBook!==undefined&&(!Array.isArray(raw.sceneBook)||!raw.sceneBook.length)))throw Error();
+    return openStudio(raw);
+  }catch{throw fail('无法读取这份备份，请选择其他版本。',422)}
+}
+autoBackup('daily');
 const sanitize=cfg=>{
-  const {blocked,sceneLayouts,sceneBook,appearancePresets,groupPresets,groups,layoutGuides,...rest}=cfg;
+  const {blocked,eventRules,sceneLayouts,sceneBook,appearancePresets,groupPresets,groups,layoutGuides,...rest}=cfg;
   rest.layerState=Object.fromEntries(Object.entries(rest.layerState).map(([id,{name,...flags}])=>[id,flags]));
   return rest;
 };
-const blocked=(m)=>config.blocked.toLowerCase().split(/[,，、\n]+/).map(x=>x.trim()).filter(Boolean)
-  .some(word=>(m.user+' '+m.text).toLowerCase().includes(word));
-function cleanMessages(){
-  // Send the same bounded, filtered snapshot to each view. The main chat's
-  // fade interval must not trim a card or copy with a different lifetime.
-  return messages.filter(m=>!blocked(m));
+const keywords=()=>config.blocked.toLowerCase().split(/[,，、\n]+/).map(x=>x.trim()).filter(Boolean);
+let deny=keywords();
+function blocked(m){
+  if(!deny.length)return false;
+  const value=(m.user+' '+m.text).toLowerCase();
+  return deny.some(word=>value.includes(word));
 }
 const board=new InteractionBoard(),plateCounter=new PlateCounter();
+const outputs=new Outputs(),stats=new SessionStats(),automation=new EventRules();
 let lastRoom='',activeFeed='',feedAt=0;
 function resetBoard(){board.reset();send('ranking',board.snapshot())}
 function updateChat(rows) {
-  const accepted=rows.filter(m=>!blocked(m));
+  const live=rows.filter(m=>!blocked(m));
+  stats.add(live);
+  if(live.length&&config.eventRules.length)runRules(config.eventRules,live);
+  const accepted=live.filter(m=>m.type!=='enter'&&m.type!=='like'&&!blocked(m));
+  if(rows.length&&!accepted.length)return;
   if(board.add(accepted))send('ranking',board.snapshot());
   if(!rows.length)plateCounter.clear();
   messages=(rows.length?messages.concat(accepted.map(row=>plateCounter.stamp(row))):[]).slice(-32);
-  send('messages',cleanMessages());
+  send('messages',messages);
 }
 function reviseChat(item){
   const at=messages.findIndex(m=>m.id===item.id);
@@ -124,19 +168,28 @@ function reviseChat(item){
     // Masked guest names were never counted. The same ID cannot score twice.
     if(board.add([revised]))send('ranking',board.snapshot());
   }
-  send('messages',cleanMessages());
+  send('messages',messages);
 }
-function dispatch(res,event,value){
+const frame=(event,value)=>'event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n';
+function dispatch(res,bytes){
   if(res.destroyed||res.writableEnded)return;
   if(res.writableLength>1024*1024){res.destroy();return}
-  res.write('event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n');
+  res.write(bytes);
 }
 function send(event,value,onlyAdmin=false) {
-  for(const peer of peers)if(!onlyAdmin||peer.admin)dispatch(peer.res,event,value);
+  let bytes;
+  for(const peer of peers){
+    if(onlyAdmin&&!peer.admin)continue;
+    if(peer.types&&event!=='clock'&&!peer.types.has(event))continue;
+    dispatch(peer.res,bytes??=frame(event,value));
+  }
 }
 const music=new Music(m=>send('music',m));
 const allowRoomBrowser=!external&&hasRoomBrowser();
 const bili=new Bili(info=>{
+  if(info.mode!=='idle'&&!stats.ended)stats.merged=bili.merged;
+  stats.update(info);
+  if(info.mode==='idle')automation.cooldowns.clear();
   if(info.room&&info.room!==lastRoom){lastRoom=info.room;resetBoard()}
   send('bili',info,true);
 },updateChat,()=>updateChat([]),allowRoomBrowser?roomPage:null,reviseChat,roomHostPortrait);
@@ -146,7 +199,7 @@ const connector=external?null:new Connector(shared);
 const monitor=setInterval(()=>hub?.expire(),4000);
 monitor.unref();
 function snapshot(admin) {
-  return {config:admin?config:sanitize(config),version,messages:cleanMessages(),ranking:board.snapshot(),music:music.view(),now:Date.now(),
+  return {config:admin?config:sanitize(config),version,messages:messages,ranking:board.snapshot(),music:music.view(),now:Date.now(),
     ...(admin?{bili:bili.info,desktop:process.platform==='win32'&&!external,publicMode:!!external}:{})};
 }
 // Portable folders can be moved while the tray service is still running.
@@ -166,17 +219,61 @@ function saveData(write,media=false){
     throw fail('保存失败，请检查数据文件夹所在的磁盘是否可用。',503);
   }
 }
-function changeConfig(patch) {
-  const changed=applySettings(config,patch);
+function sceneRules(previous){
+  const entry=config.sceneBook?.find(e=>e.id===config.currentScene);
+  if(!entry)return;
+  const rules=new Map([...previous.eventRules,...config.eventRules].map(rule=>[rule.id,rule]));
+  runRules([...rules.values()],[{type:'scene',text:entry.name,sceneId:entry.id}],true);
+}
+function runRules(rules,rows,sceneEvent=false){
+  // A single commit per batch, even if many messages matched the same rule.
+  let target='',blocked=config.blocked;
+  for(const rule of automation.actions(rules,rows)){
+    if(rule.action==='toast')send('notice',rule.value||'触发规则：'+rule.name,true);
+    if(rule.action==='scene'&&rule.value!==config.currentScene&&config.sceneBook?.some(e=>e.id===rule.value))
+      target=rule.value;
+    if(rule.action==='filter'){
+      const word=rule.value.trim();
+      if(word&&!blocked.split(/[,，、\n]+/).some(w=>w.trim()===word))blocked+=(blocked?'\n':'')+word;
+    }
+  }
+  if(!target&&blocked===config.blocked)return;
+  try{
+    const previous=config;
+    commitConfig(applySettings(config,{...(target?switchScene(config,target):{}),blocked}));
+    if(!sceneEvent&&target)sceneRules(previous);
+  }catch{send('notice','事件规则未能更新场景，请检查本地配置。',true)}
+}
+function changeConfig(patch){
+  const previous=config;
+  commitConfig(applySettings(config,patch));
+  if(config.currentScene!==previous.currentScene)sceneRules(previous);
+}
+function commitConfig(changed,restore=false){
   const same=JSON.stringify(config)===JSON.stringify(changed);
+  if(!same&&!restore){
+    autoBackup('daily');
+    if(config.sceneBook?.length>changed.sceneBook?.length)autoBackup('auto');
+  }
   saveData(()=>{if(!same||!fs.existsSync(file))store(file,changed)});
   if(same)return;
   const refilter=changed.blocked!==config.blocked;
   config=changed;version++;
-  backupConfig();
-  for(const {res,admin} of peers)dispatch(res,'config',{version,config:admin?config:sanitize(config)});
-  messages=messages.filter(m=>!blocked(m));send('messages',cleanMessages());
-  if(refilter){board.filter(blocked);send('ranking',board.snapshot())}
+  if(!restore)scheduleBackup();
+  let editor,viewer;
+  for(const peer of peers){
+    const {res,admin,token}=peer,old=peer.types;
+    if(token)peer.types=outputs.subscriptions(token,config);
+    dispatch(res,admin?(editor??=frame('config',{version,config})):(viewer??=frame('config',{version,config:sanitize(config)})));
+    if(old&&peer.types){
+      for(const k of peer.types)if(!old.has(k)&&k!=='spectrum')
+        dispatch(res,frame(k,k==='music'?music.view():k==='ranking'?board.snapshot():messages));
+    }
+  }
+  if(refilter){
+    deny=keywords();messages=messages.filter(m=>!blocked(m));
+    send('messages',messages);board.filter(blocked);send('ranking',board.snapshot());
+  }
 }
 const heartbeat=setInterval(()=>send('clock',Date.now()),15000);
 heartbeat.unref();
@@ -399,20 +496,36 @@ async function route(req,res){
     }
     return download(req,res,path.join(web,rel),rel.startsWith('art/'));
   }
+  if(p==='/api/output/pulse'&&reader&&post){
+    const ok=outputs.ack(await readJSON(req,512),version);
+    return json(res,{ok},ok?200:400);
+  }
   const isEditor=url.searchParams.get('role')==='editor';
   if(!reader||(!admin&&(isEditor||post)))throw fail('请先在本机控制台完成配对',401);
   if(!post&&p==='/api/state')return json(res,snapshot(isEditor));
   if(!post&&p==='/api/events'){
     if(peers.size>50)throw fail('连接过多',429);
-    const peer={res,admin:isEditor};
+    const token=!isEditor&&url.searchParams.get('monitor')==='1'?outputs.start(url.searchParams.get('parts'),req.headers['user-agent']||''):'';
+    const peer={res,admin:isEditor,token,types:outputs.subscriptions(token,config)};
     res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform',
       Connection:'keep-alive','X-Accel-Buffering':'no'});
     res.write('retry: 1800\n\n');
-    res.on('close',()=>peers.delete(peer));
+    res.on('close',()=>{peers.delete(peer);outputs.close(token)});
     res.on('error',()=>{peers.delete(peer);res.destroy()});
-    peers.add(peer);dispatch(res,'snapshot',snapshot(isEditor));return;
+    peers.add(peer);
+    const state=snapshot(isEditor);
+    if(token)state.pulse=token;
+    dispatch(res,frame('snapshot',state));return;
   }
   if(!admin)throw fail('此链接仅可预览',403);
+  if(!post&&p==='/api/outputs')return json(res,outputs.report(config,version));
+  if(!post&&p==='/api/session'){
+    if(!stats.ended)stats.merged=bili.merged;
+    const now=Date.now();
+    return json(res,{now,...(url.searchParams.has('summary')?stats.summary(now):stats.quality(now))});
+  }
+  if(!post&&p==='/api/backups')return json(res,{items:saveData(backupIndex),issue:backupIssue});
+  if(!post&&p==='/api/backup')return json(res,{config:readBackup(url.searchParams.get('id'))});
   if(!post&&p==='/api/connections'){
     const lan=external||(!local?base:(listen==='127.0.0.1'?'':localAddresses().map(ip=>'http://'+ip+':'+port)[0]||''));
     const target=local?localUrl:lan+prefix;
@@ -454,6 +567,24 @@ async function route(req,res){
         send('spectrum',bands);
       }
       break;
+    }
+    case '/api/media/check':{
+      if(!Array.isArray(body.ids)||body.ids.length>1024||body.ids.some(id=>typeof id!=='string'||!fileId.test(id)))throw fail('素材清单无效');
+      const missing=[];
+      for(const id of new Set(body.ids)){
+        try{if(!fs.statSync(path.join(assets,id)).isFile())missing.push(id)}catch{missing.push(id)}
+      }
+      return json(res,{missing});
+    }
+    case '/api/backups/create':
+    case '/api/backups/restore':{
+      if(body.version!==version)throw fail('场景刚刚有改动，请等同步完成后重试。',409);
+      if(p.endsWith('/create'))return json(res,{id:saveData(()=>saveBackup('manual'))});
+      const next=readBackup(body.id);
+      // Never replace an on-air configuration unless its rollback copy succeeded.
+      saveData(()=>saveBackup('restore'));
+      commitConfig({...next,language:config.language},true);
+      return json(res,{config,version});
     }
     case '/api/config':
       changeConfig(body.patch||{});
@@ -523,6 +654,7 @@ async function shutdown(){
   if(closing)return;
   closing=true;
   const connected=[...peers];peers.clear();
+  if(backupTimer)autoBackup('auto');
   clearInterval(heartbeat);clearInterval(monitor);connector?.stop();server.close();
   for(const {res} of connected)if(!res.destroyed&&!res.writableEnded)res.end();
   music.stop();await bili.stop();

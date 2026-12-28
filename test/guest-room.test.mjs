@@ -432,3 +432,19 @@ test('a late recent-list response cannot resurrect chat after broadcast end',asy
   sockets[1].auth();release(ok({room:[]}));await tick(1);
   assert.equal(b.info.source,'socket');
 });
+
+test('retry deadlines are cleared by recovery and disconnect, and count attempts exactly once',async t=>{
+  const {b,sockets,tick,received}=fixture(t,{live:true});
+  await b.switchTo({mode:'public',room:'55',autoSupplement:true});sockets[0].auth();
+  sockets[0].onclose();assert(b.info.retryAt>Date.now());assert.equal(b.info.retries,0);
+  await tick(3999);assert.equal(sockets.length,1);
+  await tick(1);assert.equal(sockets.length,2);assert.equal(b.info.retries,1);
+  sockets[1].auth();assert.equal(b.info.retryAt,0);assert.equal(b.info.state,'online');
+  for(const cmd of ['INTERACT_WORD','LIKE_INFO_V3_CLICK'])
+    sockets[1].receive(5,{cmd,data:{msg_type:1,uname:'阿青',msg_id:'17'}});
+  await tick(150);
+  assert.deepEqual(received.map(row=>row.type),['enter','like']);
+  sockets[1].onerror();assert(b.info.retryAt);
+  await b.switchTo({mode:'idle'});await tick(70000);
+  assert.equal(sockets.length,2);assert.equal(b.info.retryAt,0);assert.equal(b.info.retries,0);
+});

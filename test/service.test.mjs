@@ -54,7 +54,7 @@ async function harness(t,external=false,prefix=''){
     for(const f of ['private.json','config.json'])if(existsSync(join(data,f)))unlinkSync(join(data,f));
     const backups=join(data,'backups');
     if(existsSync(backups)){
-      for(const f of readdirSync(backups))if(/^config-\d{4}-\d{2}-\d{2}\.json$/.test(f))unlinkSync(join(backups,f));
+      for(const f of readdirSync(backups))if(/^(?:config-\d{4}-\d{2}-\d{2}|scene-\d{13}-(?:auto|manual|restore)-[a-f0-9]{8})\.json$/.test(f))unlinkSync(join(backups,f));
       rmdirSync(backups);
     }
     rmdirSync(data);
@@ -74,7 +74,7 @@ test('saving and uploading recover a missing portable folder in either order, wi
     unlinkSync(join(data,'private.json'));unlinkSync(file);rmdirSync(media);
     const backups=join(data,'backups');
     if(existsSync(backups)){
-      for(const f of readdirSync(backups))if(/^config-\d{4}-\d{2}-\d{2}\.json$/.test(f))unlinkSync(join(backups,f));
+      for(const f of readdirSync(backups))if(/^(?:config-\d{4}-\d{2}-\d{2}|scene-\d{13}-(?:auto|manual|restore)-[a-f0-9]{8})\.json$/.test(f))unlinkSync(join(backups,f));
       rmdirSync(backups);
     }
     rmdirSync(data);

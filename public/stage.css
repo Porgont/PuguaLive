@@ -535,3 +535,12 @@ body.obs .stage-host{position:fixed;inset:0}
 @keyframes sceneWipe{0%{opacity:1;clip-path:inset(0 0 0 0)}100%{opacity:0;clip-path:inset(0 0 0 100%)}}
 @media (prefers-reduced-motion:reduce){.scene-transition-mask{animation-duration:1ms!important}}
 
+
+/* The on-air geometry, fonts and text outlines are identical in all modes. */
+.live-stage[data-performance="low"] :is(.panel,.fly-line,.placed,.chat-row,.ev-card,.event-card,.wait-sig,.extra-layer,.roll-region,.glass),
+.live-stage[data-performance="low"] *::before,.live-stage[data-performance="low"] *::after,
+.live-stage[data-performance="low"] [data-widget],
+.live-stage[data-performance="low"] [data-widget] *{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;
+}
+.live-stage[data-performance="low"] :is(.chat-row,.vinyl,.disc,.live-flag i,.ev-icon,.ev-card,.event-card){animation:none!important}

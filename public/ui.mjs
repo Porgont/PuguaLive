@@ -1,3 +1,4 @@
+import {qualityPanel} from './operations.mjs';
 import {icon} from './icons.mjs';
 import {transformBar,transformActions} from './transform.mjs';
 import {art,slotArt,mediaURL} from './stage.mjs';
@@ -28,6 +29,9 @@ function layoutSection(c){
    ${row(select('canvas','外框比例',canvases,c.canvas),canvasRatio(c))}
    ${c.canvas==='custom'?row(number('customW','外框宽度 (px)',c,320,7680),number('customH','外框高度 (px)',c,320,7680)):`<div class="field">${label('输出分辨率',`<small class="dim mono">${g.w} × ${g.h}</small>`)}
    ${segments('height',[720,1080,1440,2160].map(v=>[v,v+'p']),c.height,false,'density')}</div>`}
+   <div class="field performance-setting">${label('性能模式',btn('openSnapshots','logbook','场景备份','linklike'))}
+    ${segments('performanceMode',[['quality','画质优先'],['balanced','均衡'],['low','低占用']],c.performanceMode,false,'performance-options')}
+    <p class="note">${c.performanceMode==='low'?'减少模糊与入场动效，降低 GIF 和频谱刷新率。保留弹幕、声音和输出尺寸。':c.performanceMode==='quality'?'保留场景特效，提高 GIF 和频谱刷新上限，适合有性能余量的电脑。':'默认推荐，兼顾画面与直播性能。适用于所有场景和浏览器源。'}</p></div>
    ${canvasAppearance(c)}
    ${line}
    ${textInput(scenes[c.scene].field,c.scene==='game'?'直播标题':'场景文案',c)}
@@ -174,7 +178,7 @@ export function connectPane(c,area,mode,bili,conn,voice=''){
       ${btn('obs','signal','下载本地版','secondary full')}</div>`;
   }else{
     const open=mode==='open';
-    body=`<div class="status-box"><div class="status-line" id="connectionState"></div><p id="connectionNote" role="status"></p><p id="reception" hidden></p><p id="portraitStats" translate="no" hidden></p></div>
+    body=`<div class="status-box"><div class="status-line" id="connectionState"></div><p id="connectionNote" role="status"></p><p id="retryCountdown" class="retry-count" hidden></p><p id="reception" hidden></p><p id="portraitStats" translate="no" hidden></p></div>
       ${segments('biliMode',[['public','房间号'],['open','直播开放平台']],open?'open':'public',true,'room-modes')}
       ${open?`${sourceHelp('open')}${conn.hasCredentials?'':`${field('appId','项目 ID','','App ID')}
         ${field('bkey','开发密钥 ID','','Access Key ID','password')}
@@ -183,6 +187,8 @@ export function connectPane(c,area,mode,bili,conn,voice=''){
         ${input('code','','在直播互动应用中心获取','password')}</label>
         ${tip('使用直播开放平台的项目和开发密钥。只在本机或 HTTPS 站点输入，网页不会把密钥写入配置文件。')}
         <div class="pair actions">${btn('connect','signal','连接直播间','primary')}${btn('disconnect','','断开','secondary')}</div>`:roomControls(bili,conn)}
+      ${qualityPanel()}
+      <div class="pair actions">${btn('sessionSummary','logbook','下播总结','secondary')}${btn('outputStatus','monitor','输出监控','secondary')}</div>
       <details class="source-options"><summary>昵称、表情或弹幕不全怎么办？</summary>
         <p class="note">昵称｜在「场景编辑 → 组件」里选中弹幕图层，检查是否显示昵称。昵称是否完整取决于直播间提供的信息。独立控制台可以点「登录 B 站」后再试。</p>
         <p class="note">头像｜用「房间号」接收实时头像，网页补收可按弹幕编号合并资料。主播发言可用本房间的公开头像。未提供头像时，默认不显示备用图标。</p>

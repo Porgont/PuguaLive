@@ -50,6 +50,19 @@ export async function decodeFile(file){
   if(lyrics.length>60000)throw Error('歌词最多支持 60000 字符');
   return lyrics;
 }
+export function audioRefs(config){
+  const result=new Set(),scenes=[config,...Object.values(config.sceneLayouts||{}),...(config.sceneBook||[]).map(e=>e.config)];
+  const add=owner=>{
+    for(const o of Object.values(owner?.cardOptions||{}))if(/^[a-f0-9]{32}\.(mp3|wav|ogg|webm)$/.test(o?.chimeFile))result.add(o.chimeFile);
+  };
+  for(const scene of scenes){
+    add(scene);
+    for(const v of Object.values(scene?.layers||{}))add(v.options);
+  }
+  for(const p of config.appearancePresets||[])add(p.values);
+  for(const group of config.groupPresets||[])for(const {data} of group.items)add(data?.options);
+  return [...result];
+}
 export function mediaRefs(config){
   const scenes=[config,...Object.values(config.sceneLayouts||{}),...(config.sceneBook||[]).flatMap(e=>e.config?[e.config]:[])];
   const layers=scenes.flatMap(scene=>Object.values(scene.layers||{}));
@@ -78,7 +91,9 @@ export async function backup(c,name=''){
   if(name)c=sceneSnapshot(c);
   const data={app:name?'PuguaScene':'HoshiLive',version:1,config:c,media:{},...(name?{name}:{})};
   let bytes=0;
-  for(const id of mediaRefs(c)){
+  const sounds=audioRefs(c);
+  if(sounds.length)data.audio=sounds;
+  for(const id of new Set([...mediaRefs(c),...sounds])){
     const r=await fetch(requireMedia('/media/'+id));
     if(!r.ok)throw Error('有素材已不存在，请重新上传后导出');
     const file=await r.blob();bytes+=file.size;
@@ -103,6 +118,15 @@ export async function restore(file,api,confirmAction,setConfig){
   });
 }
 async function restoreMedia(next,media,api){
+    // Backups created before 4.8 did not embed chimes. Preserve their existing local references.
+    for(const id of audioRefs(next)){
+      const encoded=media?.[id];
+      if(encoded===undefined)continue;
+      if(typeof encoded!=='string'||!/^data:(?:audio\/(?:mpeg|mp3|wav|ogg|webm)|video\/webm);base64,/.test(encoded))throw Error('备份中的音频格式不正确');
+      const bytes=Uint8Array.from(atob(encoded.split(',')[1]),x=>x.charCodeAt(0));
+      const result=await api('upload-audio',new Blob([bytes],{type:'audio/'+id.split('.').pop()}),true);
+      if(result.id!==id)throw Error('音频校验未通过，配置未切换');
+    }
     for(const id of mediaRefs(next)){
       const encoded=media?.[id];
       if(typeof encoded!=='string'||!/^data:(?:image\/(?:png|jpeg|gif|webp)|video\/(?:mp4|webm));base64,/.test(encoded))throw Error('备份中的媒体文件不完整');

@@ -1,6 +1,6 @@
 // This module is editor-only. No captured audio, video, device names or
 // permission decisions are written into scene data or HTML exports.
-export function spectrumControl(publish,notify){
+export function spectrumControl(publish,notify,mode=()=> 'balanced'){
   const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
   let current=null,pending=false;
   function refresh(){
@@ -18,7 +18,7 @@ export function spectrumControl(publish,notify){
   function stop(signal=true){
     const prior=current;current=null;
     if(prior){
-      clearInterval(prior.timer);
+      clearTimeout(prior.timer);
       prior.stream.getTracks().forEach(t=>t.stop());
       prior.context.close().catch(()=>{});
       if(signal)publish(id,[]).catch(()=>{});
@@ -72,7 +72,13 @@ export function spectrumControl(publish,notify){
         catch(e){if(e.status===409||++failures>=3)disconnect(e.message||'频谱同步失败，已停止采集。')}
         finally{sending=false}
       };
-      feed.timer=setInterval(read,65);read();
+      const sample=()=>{
+        if(current!==feed)return;
+        void read();
+        const preset=mode();
+        feed.timer=setTimeout(sample,preset==='low'?125:preset==='quality'?40:65);
+      };
+      sample();
     }catch(e){
       stream?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});
       if(e.name==='NotAllowedError'||e.name==='AbortError')throw Error('未授权或已取消，未连接声音。');

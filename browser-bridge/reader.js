@@ -246,7 +246,13 @@ function createRoomReader(deliver){
     s.busy=true;
     let result;
     try{
-      const chatReady=scan(s),batch=s.pending.splice(0,32);
+      // Mutations deliver live rows directly. Scan frames at most once per
+      // heartbeat while chat is busy; iframe load handlers still attach at once.
+      const batch=s.pending.splice(0,32),now=Date.now();
+      let chatReady=!!batch.length;
+      if(!chatReady||!s.lastScan||now-s.lastScan>=12500){
+        chatReady=scan(s)||chatReady;s.lastScan=now;
+      }
       result=await deliver({type:'relay',rows:batch,chatReady,session:s.session,skipped:s.skipped});
       if(s!==current)return result;
       if(result?.stop)stop();

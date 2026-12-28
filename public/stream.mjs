@@ -513,7 +513,7 @@ export class CardFeed {
     const current=new Map([...this.list.children].map(node=>[node.dataset.id,node]));
     const keep=new Set(items.map(r=>String(r.id)));
     for(const [id,node] of current)if(!keep.has(id)){this.sizes.unobserve(node);node.remove()}
-    const minimal=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const minimal=c.performanceMode==='low'||matchMedia('(prefers-reduced-motion: reduce)').matches;
     let cursor=this.list.firstElementChild;
     let inserted=false;
     for(const row of items){

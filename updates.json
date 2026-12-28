@@ -1,5 +1,27 @@
 [
   {
+    "version": "4.8",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.8 · 场景备份、自动重连与性能模式",
+    "notes": [
+      "「场景编辑 → 布局」新增画质优先、均衡、低占用。优化互动榜更新、分离输出分发、后台预览和内置直播间，低占用保留原输出尺寸、弹幕接收和声音。",
+      "新增场景备份与恢复，可预览历史场景、导出或恢复全部配置。保留最近 20 个版本与 10 份每日备份，恢复前自动备份当前配置。",
+      "直播间网络中断会显示自动重连倒计时。弹幕连接页可查最近一分钟弹幕、补收、去重与重连情况，手动断开停止重试。",
+      "开播前检查增加输出回执、分离组件、示例画面、音频解码、补收与组件边界。输出监控显示尺寸、同步时间和离线状态，含浏览器预览。",
+      "修复事件规则触发，在本地服务执行场景切换、进房和点赞等规则。进房与点赞取决于平台实际推送。",
+      "新增下播总结，支持弹幕趋势、互动昵称、礼物、醒目留言和高频词，退出服务或开始下一场前可导出 PNG 长图。"
+    ],
+    "en": [
+      "Pugua Live V4.8 · Backups, reconnects and performance modes",
+      "Choose Quality, Balanced or Low load. Reduced work for leaderboards, split outputs, background previews and the built-in room.",
+      "Preview, export and restore scene backups, with a rollback copy made before recovery.",
+      "Automatic reconnect countdown and chat reception statistics. Manual disconnect cancels retries.",
+      "Preflight checks include source acknowledgements, widget bounds, media, audio decoding and room supplementation.",
+      "Scene change, entrance and like rules now run on the service. Event availability depends on the platform.",
+      "Export a PNG session summary before another session or service shutdown."
+    ]
+  },
+  {
     "version": "4.7.1",
     "date": "2026-12-28",
     "title": "蒲瓜牌直播工具 V4.7.1 · 长消息自动撑高卡片",

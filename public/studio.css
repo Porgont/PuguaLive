@@ -1942,3 +1942,33 @@ html:lang(en) .single-effects .ev-presets button{flex:1 1 65px;min-width:65px;ov
 :root[data-density=compact] .mast{--mast:60px}
 :root[data-density=compact] nav button{font-size:14px}
 :root[data-density=compact] .scene{--scene:clamp(62px,4.4vw,80px)}
+
+/* Service diagnostics use the same surface and contrast tokens as the inspector. */
+.performance-setting .field-label{align-items:center}
+.performance-options .btn,.performance-options button{padding-inline:4px}
+.performance-setting .note{margin-top:6px}
+.retry-count{display:inline-flex;padding:5px 10px;background:var(--blue-tint);border:1px solid var(--blue-line);border-radius:8px;color:var(--blue);font-weight:700;font-variant-numeric:tabular-nums}
+.retry-count[hidden]{display:none}
+.live-metrics{display:grid;gap:1px;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden;border-radius:11px;background:var(--line);border:1px solid var(--line)}
+.source-options .live-metrics{margin:10px 0}
+.live-metrics>div{background:var(--card);padding:10px 12px;min-width:0}
+.live-metrics>div:last-child:nth-child(odd):not(:nth-child(3)){grid-column:1/-1}
+.live-metrics span,.source-reading :is(p,small){display:block;color:var(--sub);font-size:12px;line-height:1.55;margin:0}
+.live-metrics b{display:block;font-size:16px;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.5;overflow-wrap:anywhere}
+.summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#outputStats .summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.summary-grid b{font-size:clamp(16px,2vw,22px);color:var(--blue)}
+.source-reading{border:1px solid var(--stroke);border-radius:12px;margin-top:8px;background:var(--input);padding:12px 14px;line-height:1.6}
+.source-reading>div{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;overflow-wrap:anywhere}
+.source-reading>div span{flex:none;font-size:12px;font-weight:700}
+.source-reading .good{color:var(--good)}
+.source-reading .caution{color:var(--danger)}
+.summary-chart{height:108px;display:flex;align-items:end;gap:3px;padding:12px;border-radius:12px;background:var(--inset)}
+.summary-chart i{background:var(--blue);border-radius:3px;min-width:0;max-width:44px;flex:1}
+.summary-words{display:flex;flex-wrap:wrap;gap:6px}
+.summary-words span{font-size:13px;overflow-wrap:anywhere;padding:6px 9px;border-radius:8px;background:var(--blue-tint);color:var(--text)}
+.summary-words b{font-size:12px;color:var(--blue)}
+.live-empty{background:var(--inset);border-radius:12px;padding:24px;text-align:center;color:var(--sub)}
+.backup-preview{width:100%;max-height:40vh;position:relative;overflow:hidden;background:var(--checker);border-radius:10px;min-height:128px}
+.backup-row>div{flex:1}
+@media(max-width:600px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.live-metrics>div{padding:8px}.performance-options button{font-size:12px}}

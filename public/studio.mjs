@@ -1,9 +1,10 @@
+import {qualityValues,monitorMarkup,outputSummary,summaryMarkup,downloadSummary} from './operations.mjs';
 import {spotlight} from './tour.mjs';
 import {createDraft,downloadStudio} from './draft.mjs';
 import {manualEntry,checkLyricsTarget} from './playback.mjs';
 import {devicesPanel,deviceAction,drawDevice} from './devices.mjs';
 import {spectrumControl} from './capture.mjs';
-import {combineGroup,createFolder,removeFromFolder,clockLookFor,changeTimer,saveGroup,addGroup,defaults,scenes,normalize,applySettings,sceneName,sceneTemplates,maxCustomScenes,geometry,esc,fmt,parseTime,parseLrc,progress,providers,clamp,slideIndex,slideSize,rollPresets,widgetOn,layerStack,outputLink,outputFamilies,includesOutput,instanceConfig,instancePatch,isInstance,isLocked,isHidden,layerKind,cleanLook,applyLook,saveLook,useLook,widgetRect,widgetValue} from './core.mjs';
+import {liveRect,combineGroup,createFolder,removeFromFolder,clockLookFor,changeTimer,saveGroup,addGroup,defaults,scenes,normalize,applySettings,sceneName,sceneTemplates,maxCustomScenes,geometry,esc,fmt,parseTime,parseLrc,progress,providers,clamp,slideIndex,slideSize,rollPresets,widgetOn,layerStack,outputLink,outputFamilies,includesOutput,instanceConfig,instancePatch,isInstance,isLocked,isHidden,layerKind,cleanLook,applyLook,saveLook,useLook,widgetRect,widgetValue} from './core.mjs';
 import {icon} from './icons.mjs';
 import {Stage,listen,slotArt,mediaURL} from './stage.mjs';
 import {imageLabels} from './core.mjs';
@@ -20,7 +21,7 @@ import {createLayoutEditor} from './layout.mjs';
 import {btn,tool,tip} from './controls.mjs';
 import {shell,sceneButtons,designPane,layersDockPane,connectPane,musicPane,mediaPane,LIVE_VERSION,LIVE_RELEASES_URL,LIVE_DOWNLOAD_URL} from './ui.mjs';
 import {openStudio,sceneForKey,customScenes,addScene,renameScene,removeScene,sceneById,suggestName,switchScene,applyTemplate,copySceneDesign} from './scenes.mjs';
-import {backup,restore,importScene,upload,uploadClip,decodeFile,standalone,mediaRefs} from './files.mjs';
+import {audioRefs,backup,restore,importScene,upload,uploadClip,decodeFile,standalone,mediaRefs} from './files.mjs';
 import {moveCustomScene} from './scenes.mjs';
 
 const appZipBase='PuguaLive'+(globalThis.document?.documentElement?.dataset.release?'-'+globalThis.document.documentElement.dataset.release:'');
@@ -98,14 +99,14 @@ const voice=voiceControl(toast);
 const spectrum=spectrumControl(async(id,bands)=>{
   if(!draft)return api('spectrum',{id,bands});
   stage?.receive('spectrum',bands);output?.receive('spectrum',bands);
-},toast);
+},toast,()=>c?.performanceMode);
 const report=e=>{
   const msg=e.message||'操作未完成，请重试';
   if(modal.open&&$('#dialogError')){put('#dialogError',msg);$('#dialogError').classList.remove('ok');$('#dialogError').hidden=false}
   else toast(msg,true);
 };
 function dialog(title,body,cls=''){
-  modal.className='glass '+cls;
+  releaseDialog();modal.className='glass '+cls;
   modal.innerHTML=`<div class="dialog-title"><h2 id="dialogTitle">${title}</h2>${tool('close','close','关闭')}</div>
     <div class="dialog-body">${body}<div class="error-text" id="dialogError" role="alert" hidden></div></div>`;
   if(!modal.open)modal.showModal();
@@ -208,7 +209,7 @@ function setConfig(patch,{render=true,merge='',history=true,label=''}={}){
   if(history)edits.push(c,next,keys,{label,merge});
   c=next;Object.assign(pending,pick(c,keys));
   paint(render);status();clearTimeout(syncTimer);syncTimer=setTimeout(sync,merge?140:15);
-  scheduleSnapshot();
+  if(draft)scheduleSnapshot();
 }
 function restoreStep(index){
   const next=edits.jump(index,c);if(!next)return;
@@ -572,8 +573,10 @@ async function roomNotification(message){
   const [,state,mode,room]=message.split('|');
   if(state==='loginFailed')return toast('无法打开登录页，请检查网络和 WebView2 运行时。',true);
   if(mode!=='supplement'||embeddedRoom?.room!==room)return;
-  if(state==='opening'||state==='on'){
-    embeddedRoom.pending=state==='opening';
+  if(/^retry-\d+$/.test(state)){
+    embeddedRoom.retryAt=Date.now()+Number(state.slice(6))*1000;
+  }else if(state==='opening'||state==='on'){
+    embeddedRoom.retryAt=0;embeddedRoom.pending=state==='opening';
   }else if(state==='stop'||state==='failed'){
     embeddedRoom=null;blockedRoom=room;
     if(state==='failed'){
@@ -660,14 +663,47 @@ function showSupplement(){
   }
   if($('#autoSupplement'))$('#autoSupplement').checked=autoSupplement;
 }
+let retryJob,qualityJob,qualityEpoch=0,progressJob,statusJob;
+function retryClock(){
+  clearTimeout(retryJob);
+  const roomRetry=embeddedRoom?.retryAt||0;
+  const el=$('#retryCountdown'),waiting=bili?.retryAt>0||roomRetry>Date.now();
+  if(el)el.hidden=!waiting;
+  if(!waiting||document.hidden)return;
+  const secs=Math.max(0,Math.ceil((bili.retryAt?bili.retryAt-(stage?.now()||Date.now()):roomRetry-Date.now())/1000)),en=c.language==='en';
+  const label=(bili.retryAt?'':en?'Room · ':'内置直播间 · ')+(en?(secs?'Retry in '+secs+'s':'Reconnecting…'):(secs?secs+' 秒后自动重连':'正在重新连接…'));
+  put('#retryCountdown',label);put('#sbConn b',label);
+  if(secs>0)retryJob=setTimeout(()=>{if(!bili.retryAt&&roomRetry<=Date.now())showConnection();else retryClock()},1000);
+}
+async function qualityTick(){
+  clearTimeout(qualityJob);
+  const node=$('#qualityPanel'),epoch=++qualityEpoch;
+  if(document.hidden||!node?.open||draft)return;
+  try{
+    const data=await api('session');
+    if(epoch!==qualityEpoch||!node.isConnected)return;
+    html('#qualityValues',qualityValues(data,bili));
+  }catch{if(epoch===qualityEpoch)put('#qualityValues','正在重新连接…')}
+  if(node.isConnected&&node.open&&epoch===qualityEpoch)qualityJob=setTimeout(qualityTick,4000);
+}
+document.addEventListener('toggle',e=>{if(e.target.id==='qualityPanel')qualityTick()},true);
+function scheduleProgress(){
+  clearTimeout(progressJob);
+  if(document.hidden)return;
+  renderProgress();
+  progressJob=setTimeout(scheduleProgress,tab==='music'&&music?.track?.playing?(c.performanceMode==='low'?500:300):1000);
+}
 function showConnection(){
+  clearTimeout(statusJob);statusJob=0;
+  if(document.hidden)return;
   showPortraitStats();
-  const el=$('#connectionState');if(!el)return;
+  const el=$('#connectionState');
   const names={online:'已连接',idle:'未连接',waiting:'等待消息',pending:bili.mode==='relay'?'等待扩展':'连接中',error:'连接失败',retry:'正在重试'};
   const method={socket:'实时',history:'近期记录',page:'独立浏览器',relay:'网页转发',open:'开放平台'};
   const fromRoom=bili.autoSupplement&&bili.supplement==='online'&&bili.source!=='socket';
   const state=fromRoom?'online':bili.state;
   const stateKey=bili.mode+':'+state+':'+bili.room;
+  if(el){
   el.dataset.state=state;
   if(el.dataset.key!==stateKey){
     el.dataset.key=stateKey;
@@ -679,6 +715,7 @@ function showConnection(){
   counter.textContent=source?source+' · 新弹幕 '+(bili.received||0)+' 条'+(bili.eventCount?' · 互动 '+bili.eventCount+' 次':'')+(bili.historyCount?' · 历史 '+bili.historyCount+' 条':''):'';
   showSupplement();
   $('[data-act="disconnect"]').disabled=bili.mode==='idle';
+  }
   const sbConn=$('#sbConn');
   if(sbConn){
     sbConn.dataset.state=state||'idle';
@@ -687,7 +724,8 @@ function showConnection(){
   }
   put('#sbCount','新弹幕 '+(bili.received||0)+' 条');
   const sbSup=$('#sbSup');
-  if(sbSup){sbSup.hidden=!bili.supplement;if(bili.supplement)sbSup.textContent='补收 '+(bili.supplementCount||0)+' 条'}
+  if(sbSup){sbSup.hidden=!bili.supplement;if(bili.supplement)put('#sbSup','补收 '+(bili.supplementCount||0)+' 条')}
+  retryClock();
 }
 function showTrack(){
   if(music.track)importedLyrics='';
@@ -745,6 +783,7 @@ function renderProgress(){
   if(btn.dataset.playing!==String(!!isPlaying)){btn.dataset.playing=String(!!isPlaying);btn.innerHTML=icon(isPlaying?'pause':'play',18)}
 }
 function onEvent(k,v){
+  if(k==='notice'){toast(v);return}
   if(k==='device'){
     conn.device=v;drawDevice(conn);return;
   }
@@ -761,12 +800,12 @@ function onEvent(k,v){
   if(k==='messages')voice.reader.receive(v);
   if(k==='bili'&&bili&&(bili.mode!==v.mode||bili.room!==v.room))voice.reader.clear();
   stage.receive(k,v);output?.receive(k,v);
-  if(k==='messages'&&Array.isArray(v))evaluateEventRules(v);
-  if(k==='messages'||k==='snapshot')showPortraitStats();
+  if(!document.hidden&&(k==='messages'||k==='snapshot'))showPortraitStats();
   if(k==='bili'){
-    bili=v;
-    syncEmbedded();
-    showConnection();
+    const instant=!bili||v.state!==bili.state||v.mode!==bili.mode||v.supplement!==bili.supplement||v.retryAt!==bili.retryAt;
+    bili=v;syncEmbedded();
+    if(instant)showConnection();
+    else if(!document.hidden&&!statusJob)statusJob=setTimeout(showConnection,c.performanceMode==='low'?750:250);
   }
   if(k==='music'){music=v;showTrack()}
 }
@@ -804,29 +843,6 @@ const ONBOARD_KEY='pugua-live-onboarding-v1';
 const sceneTransitions=[['fade','淡入淡出（黑场）'],['flash','闪白'],['zoom','缩放柔焦'],['slide','横向滑屏'],['wipe','擦除'],['none','关闭过渡']];
 const ruleTriggers=[['chat','弹幕包含关键词'],['gift','收到礼物'],['follow','新增关注'],['enter','进入直播间'],['like','点赞'],['scene','场景切换']];
 const ruleActions=[['scene','切换到场景'],['toast','弹出提示'],['filter','屏蔽该关键词']];
-const ruleSeen=new Set(),ruleLastAt=new Map();
-function evaluateEventRules(rows){
-  const rules=Array.isArray(c?.eventRules)?c.eventRules:[];if(!rules.length)return;
-  const now=Date.now();
-  for(const row of rows){
-    if(!row)continue;
-    const type=row.type||'chat',key=String(row.id||row.time||row.uid||'')+':'+String(row.text||row.giftName||row.name||'').slice(0,60);
-    for(const rule of rules){
-      if(rule.enabled===false||rule.trigger==='scene')continue;
-      if(type!==rule.trigger)continue;
-      const hay=String(row.text||row.giftName||row.name||row.userName||'').toLowerCase();
-      if(rule.match&&!hay.includes(String(rule.match).toLowerCase()))continue;
-      const seenKey=(rule.id||rule.name)+'|'+key;if(ruleSeen.has(seenKey))continue;ruleSeen.add(seenKey);
-      if(ruleSeen.size>600)ruleSeen.delete(ruleSeen.values().next().value);
-      const last=ruleLastAt.get(rule.id)||0;if(rule.cooldown&&now-last<rule.cooldown*1000)continue;ruleLastAt.set(rule.id,now);
-      try{
-        if(rule.action==='scene'){const target=rule.value&&c.sceneBook?.some(e=>e.id===rule.value)?rule.value:null;if(target)setConfig(switchScene(c,target),{label:'事件规则 · '+rule.name})}
-        else if(rule.action==='toast')toast(rule.value||('触发规则：'+rule.name));
-        else if(rule.action==='filter'&&rule.value){const kw=rule.value.trim();if(kw&&!String(c.blocked||'').includes(kw))setConfig({blocked:(c.blocked?c.blocked+'\n':'')+kw},{label:'事件规则 · 屏蔽关键词'})}
-      }catch(err){console.warn('事件规则执行失败',err)}
-    }
-  }
-}
 function setupLiveExtras(){
   const actions=$('.scene-actions');if(!actions)return;
   if(!actions.querySelector('#liveTransBtn')){
@@ -847,7 +863,7 @@ function openTransitionDialog(){
 function openRulesDialog(){
   const draw=()=>{
     const rules=c.eventRules||[];
-    dialog('事件规则自动化','<p class="live-extra-tip">当直播间事件满足关键词时自动执行动作。最多 24 条规则；同一事件只触发一次，并遵守冷却时间。</p><div id="ruleList" class="live-rule-list">'+(rules.length?rules.map(r=>'<div class="live-rule-row" data-id="'+r.id+'"><label class="live-rule-switch"><input type="checkbox" data-rr-enabled '+(r.enabled!==false?'checked':'')+'></label><div class="live-rule-copy"><b>'+esc(r.name)+'</b><span>'+esc((ruleTriggers.find(x=>x[0]===r.trigger)?.[1])||r.trigger)+(r.match?' · “'+esc(r.match)+'”':'')+' → '+esc((ruleActions.find(x=>x[0]===r.action)?.[1])||r.action)+(r.value?' · '+esc(r.value):'')+(r.cooldown?' · 冷却 '+r.cooldown+'s':'')+'</span></div><button type="button" class="btn linklike" data-rr-del>删除</button></div>').join(''):'<div class="live-rule-empty">还没有规则。先在下方创建一条：例如「弹幕包含 晚安 → 切换到 下播场景」。</div>')+'</div><div class="live-rule-form"><input id="rrName" placeholder="规则名称，如：晚安自动下播"><div class="live-rule-form-row"><select id="rrTrigger">'+ruleTriggers.filter(x=>x[0]!=='scene').map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select><input id="rrMatch" placeholder="关键词（留空=任意）"></div><div class="live-rule-form-row"><select id="rrAction">'+ruleActions.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select><select id="rrScene">'+c.sceneBook.map(e=>'<option value="'+e.id+'">'+esc(e.name)+'</option>').join('')+'</select></div><div class="live-rule-form-row"><input id="rrValue" placeholder="提示文案 / 关键词（动作需要时填）"><input id="rrCooldown" type="number" min="0" max="300" value="5" title="冷却秒数" style="max-width:110px"></div><button type="button" class="btn primary" id="rrAdd">＋ 添加规则</button></div>');
+    dialog('事件规则自动化','<p class="live-extra-tip">本机服务会自动执行当前场景的规则，最多 24 条。场景切换可匹配目标名称，进房和点赞需平台下发相应事件。历史与测试消息不触发规则。</p><div id="ruleList" class="live-rule-list">'+(rules.length?rules.map(r=>'<div class="live-rule-row" data-id="'+r.id+'"><label class="live-rule-switch"><input type="checkbox" data-rr-enabled '+(r.enabled!==false?'checked':'')+'></label><div class="live-rule-copy"><b>'+esc(r.name)+'</b><span>'+esc((ruleTriggers.find(x=>x[0]===r.trigger)?.[1])||r.trigger)+(r.match?' · “'+esc(r.match)+'”':'')+' → '+esc((ruleActions.find(x=>x[0]===r.action)?.[1])||r.action)+(r.value?' · '+esc(r.value):'')+(r.cooldown?' · 冷却 '+r.cooldown+'s':'')+'</span></div><button type="button" class="btn linklike" data-rr-del>删除</button></div>').join(''):'<div class="live-rule-empty">还没有规则。先在下方创建一条：例如「弹幕包含 晚安 → 切换到 下播场景」。</div>')+'</div><div class="live-rule-form"><input id="rrName" placeholder="规则名称，如：晚安自动下播"><div class="live-rule-form-row"><select id="rrTrigger">'+ruleTriggers.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select><input id="rrMatch" placeholder="关键词（留空=任意）"></div><div class="live-rule-form-row"><select id="rrAction">'+ruleActions.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select><select id="rrScene">'+c.sceneBook.map(e=>'<option value="'+e.id+'">'+esc(e.name)+'</option>').join('')+'</select></div><div class="live-rule-form-row"><input id="rrValue" placeholder="提示文案 / 关键词（动作需要时填）"><input id="rrCooldown" type="number" min="0" max="300" value="5" title="冷却秒数" style="max-width:110px"></div><button type="button" class="btn primary" id="rrAdd">＋ 添加规则</button></div>');
     const list=$('#ruleList');
     list.querySelectorAll('[data-rr-enabled]').forEach(cb=>cb.onchange=()=>{const id=cb.closest('[data-id]').dataset.id;setConfig({eventRules:(c.eventRules||[]).map(r=>r.id===id?{...r,enabled:cb.checked}:r)},{label:'事件规则开关'});});
     list.querySelectorAll('[data-rr-del]').forEach(b=>b.onclick=()=>{const id=b.closest('[data-id]').dataset.id;setConfig({eventRules:(c.eventRules||[]).filter(r=>r.id!==id)},{label:'删除事件规则'});draw();});
@@ -856,7 +872,10 @@ function openRulesDialog(){
     $('#rrAdd').onclick=()=>{
       const action=$('#rrAction').value,name=($('#rrName').value||'').trim()||('规则 '+((c.eventRules||[]).length+1));
       const rule={id:'rule-'+Date.now().toString(36),enabled:true,name,trigger:$('#rrTrigger').value,match:$('#rrMatch').value.trim(),action,value:action==='scene'?$('#rrScene').value:$('#rrValue').value.trim(),cooldown:Math.max(0,Math.min(300,Number($('#rrCooldown').value)||0))};
-      if(action==='scene'&&!rule.value){put('#dialogError','请选择要切换到的场景');return}
+      if((c.eventRules||[]).length>=24||action==='filter'&&!rule.value||action==='scene'&&!rule.value){
+        put('#dialogError',(c.eventRules||[]).length>=24?'每个场景最多设置 24 条规则':action==='filter'?'请填写要屏蔽的关键词':'请选择要切换到的场景');
+        $('#dialogError').hidden=false;return;
+      }
       setConfig({eventRules:[...(c.eventRules||[]),rule]},{label:'添加事件规则'});toast('已添加事件规则：'+name);draw();
     };
   };
@@ -954,10 +973,10 @@ async function boot(){
     onlineStream=draft?draft.listen(onEvent,onConnection):listen('editor',onEvent,onConnection);
     if(conn.missing)toast('有 '+conn.missing+' 张图片已被浏览器清除，请重新上传或导入备份。',true);
     else if(draft&&!conn.canSave)toast('当前浏览器无法保存草稿，离开前请先导出 JSON。',true);
-    setInterval(()=>{if(!document.hidden)renderProgress()},300);
+    scheduleProgress();
     document.addEventListener('visibilitychange',()=>{
       stage?.suspend(previewPaused||document.hidden);
-      if(!document.hidden)renderProgress();
+      scheduleProgress();qualityTick();showConnection();
     });
     function routeToTab(){
       const target=location.hash.slice(1);
@@ -1068,6 +1087,7 @@ function outputDialog(mode='full',owner=''){
     ${draft?btn('obs','download','下载本地版','primary'):btn('copyPart','copy','复制所选链接','primary')}</div>
     ${tip(draft?'网页版只预览，不提供直播链接。可到「弹幕连接」发送测试弹幕。试播提醒只在编辑器显示。':'复制后，在 OBS 或 B站直播姬里为每个链接添加一个网页来源。宽高都用上面的尺寸，位置设为左上角。链接请勿公开。')}
     <p class="note">分类按钮会选中现有的同类图层。只想输出其中一份？点「自选组件」勾选对应编号。切换场景后按类型和编号匹配，请避免在多个来源里重复勾选同一层。</p>
+    ${draft?'':btn('outputStatus','monitor','输出监控','secondary full')}
     ${btn('obs','help','查看 OBS/B站直播姬 接入指南','linklike')}`,'wide output-dialog');
   if(owner&&custom.includes(owner)&&custom.some(id=>id!==owner&&layerKind(c,id)===mode&&widgetOn(c,id))){
     for(const el of all('#outputChecks input'))el.checked=el.value===owner;
@@ -1110,7 +1130,7 @@ function manageScenes(){
   });
   const legacy=Object.keys(c.sceneLayouts).filter(k=>k!=='game'&&k!==c.scene);
   dialog('自定义场景',`<div class="part-header"><b><span>已保存</span> ${rows.length} / ${maxCustomScenes}</b>
-      ${btn('export','download','备份全部场景','linklike')}</div>
+      ${btn('openSnapshots','logbook','场景备份','linklike')}</div>
     <div class="dialog-actions">${btn('saveScene','plus','新建场景','primary')}${btn('importScene','upload','导入场景','secondary')}</div>
     <p class="note">切换前会自动保存。按 1 切换游戏，2 切换唱歌，0 切换聊天。按 3 至 9 切换前七个自定义场景。可用箭头调整场景顺序。</p>
     <div class="scene-picks">${rows.join('')||'<p class="note">还没有自定义场景。将当前画面另存一份，或导入已有的场景文件。</p>'}</div>
@@ -1313,14 +1333,69 @@ const stylePresets=[
   {id:'neon',name:'暗夜霓虹',skin:'night',accent:'#7df9ff'},
   {id:'mono',name:'极简黑白',skin:'ice',accent:'#2d3440'}
 ];
-function preflightDialog(){
+async function audioCheck(ids){
+  // Decode on demand, without a live output node or audible playback.
+  if(!ids.length)return 0;
+  if(!globalThis.OfflineAudioContext)return -1;
+  const ctx=new OfflineAudioContext(1,1,44100);
+  let errors=0,i=0;
+  const next=async()=>{
+    while(i<ids.length){
+      const id=ids[i++];
+      try{
+        const r=await fetch('./media/'+id,{signal:AbortSignal.timeout(4000)});
+        if(!r.ok||+r.headers.get('content-length')>2*1024*1024)throw Error();
+        const clip=await ctx.decodeAudioData(await r.arrayBuffer());
+        if(!clip.duration)errors++;
+      }catch{errors++}
+    }
+  };
+  await Promise.all([next(),next()]);return errors;
+}
+async function preflightDialog(){
   const hidden=layerStack(c).filter(id=>isHidden(c,id)),locked=layerStack(c).filter(id=>isLocked(c,id));
-  const media=mediaRefs(c),missingMedia=draft?Math.max(0,conn?.missing||0):(globalThis.__puguaResources&&media.some(id=>!globalThis.__puguaResources['/media/'+id])?media.filter(id=>!globalThis.__puguaResources['/media/'+id]).length:0);
+  const media=mediaRefs(c);
+  let missingMedia=draft?Math.max(0,conn?.missing||0):(globalThis.__puguaResources&&media.some(id=>!globalThis.__puguaResources['/media/'+id])?media.filter(id=>!globalThis.__puguaResources['/media/'+id]).length:0);
   const checks=[];
+  if(!draft){
+    dialog('开播前检查','<p class="note">正在核对输出、组件和本地素材…</p>');
+    const epoch=modalEpoch,current=c;
+    const audio=audioRefs({...c,sceneBook:[],sceneLayouts:{},groupPresets:[],appearancePresets:[]});
+    const [report,assets,failed]=await Promise.all([
+      api('outputs').catch(()=>null),api('media/check',{ids:media}).catch(()=>null),audioCheck(audio)
+    ]);
+    if(epoch!==modalEpoch||!modal.open)return;
+    if(current!==c)checks.push({state:'warn',title:'配置已更改',detail:'检查期间场景有变化，请重新检查。',act:'preflight',label:'重新检查'});
+    missingMedia=assets?assets.missing.length:-1;
+    const {active,confirmed,split}=outputSummary(report||{rows:[]}),g=geometry(c);
+    const wrong=confirmed.filter(r=>r.w!==g.w||r.h!==g.h),visible=split.flatMap(r=>r.active);
+    checks.push({state:!confirmed.length||wrong.length||confirmed.length!==active.length?'warn':'ok',
+      title:'OBS / 直播姬输出',detail:!report?'输出状态暂不可用。':!active.length?'尚未检测到输出页，请将链接添加为浏览器源。':
+        '已确认同步 '+confirmed.length+' / '+active.length+' 个页面'+(wrong.length?'，其中 '+wrong.length+' 个与场景尺寸不一致':'')+'。含浏览器预览，无法确认是否已推流。',act:'outputStatus',label:'输出监控'});
+    checks.push({state:split.some(r=>!r.active.length)?'warn':split.length?'ok':'info',
+      title:'分离组件',detail:split.length?(new Set(visible).size?[...new Set(visible)].map(id=>layerName(c,id)).join('、'):'没有可见组件')+(split.some(r=>!r.active.length)?'。有分离源在当前场景中为空。':''):'未检测到正在同步的分离输出。',act:'outputs',label:'分离输出'});
+    checks.push({state:demo?'info':'ok',title:'示例画面',detail:demo?'当前预览已开启示例，示例不会进入 OBS 输出。':'示例已关闭。',...(demo?{act:'disableDemo',label:'关闭示例'}:{})});
+    checks.push({state:failed?'warn':audio.length?'ok':'info',title:'自定义提示音',detail:failed<0?'此浏览器不支持音频解码检查。':failed?failed+' 个提示音缺失或无法解码。':audio.length?audio.length+' 个音频文件已成功解码，请另行确认 OBS 音量。':'当前场景未引用自定义提示音。'});
+    if(bili.mode==='public'){
+      const ok=bili.supplement==='online';
+      checks.push({state:ok?'ok':'warn',title:bili.autoSupplement?'内置直播间补收':'弹幕补收',detail:ok?'正在补收，本场已额外接收 '+bili.supplementCount+' 条。':bili.supplement?'尚未确认聊天区正常，请检查补收状态。':'未开启补收，弹幕密集时可能漏收。',tab:'danmu',label:'接收状态'});
+    }
+  }
+  const g=geometry(c),bounds=stage.el.getBoundingClientRect();
+  const outside=layerStack(c).filter(id=>{
+    if(isHidden(c,id))return false;
+    const r=stage.el.querySelector('[data-widget="'+id+'"]')?.getBoundingClientRect();
+    if(r?.width&&bounds.width)return r.left<bounds.left-1||r.top<bounds.top-1||r.right>bounds.right+1||r.bottom>bounds.bottom+1;
+    const box=c.widgets[id];
+    if(box)return box.x<0||box.y<0||box.x+box.w>1.001||box.y+box.h>1.001;
+    const fb=liveRect(c,id,g);
+    return fb&&(fb.x<0||fb.y<0||fb.x+fb.w>g.w+1||fb.y+fb.h>g.h+1);
+  });
+  checks.push({state:outside.length?'warn':'ok',title:'画布边界',detail:outside.length?'部分超出画布的组件：'+outside.map(id=>layerName(c,id)).join('、'):'可见组件均位于画布内。',item:outside[0],label:'定位'});
   checks.push({
-    state:draft?(conn?.canSave===false?'warn':'ok'):connected?'ok':'warn',
+    state:draft?(conn?.canSave===false?'warn':'ok'):connected&&!sending&&!Object.keys(pending).length?'ok':'warn',
     title:draft?'草稿保存状态':'配置同步状态',
-    detail:draft?(conn?.canSave===false?'有素材或配置未能完整保存到此浏览器，开播前请导出备份或下载本地版。':'当前草稿已保存在此浏览器。'):connected?'控制台与输出页已同步。':'与直播电脑的连接已断开，正在重试。',
+    detail:draft?(conn?.canSave===false?'有素材或配置未能完整保存到此浏览器，开播前请导出备份或下载本地版。':'当前草稿已保存在此浏览器。'):connected?(sending||Object.keys(pending).length?'配置正在同步，请稍后重试。':'配置已保存到服务。'):'与直播电脑的连接已断开，正在重试。',
     act:draft?'export':'more',label:draft?'导出备份':'打开配置管理'
   });
   checks.push({
@@ -1331,7 +1406,7 @@ function preflightDialog(){
   });
   checks.push({
     state:missingMedia?'warn':'ok',title:'图片 / 视频素材',
-    detail:missingMedia?`有 ${missingMedia} 个媒体引用在当前环境缺失，对应图层可能无法显示。`:(media.length?`共 ${media.length} 个媒体引用，未发现缺失。`:'当前配置未引用自定义图片或视频。'),
+    detail:missingMedia<0?'无法确认本地素材状态，请重试。':missingMedia?`有 ${missingMedia} 个媒体引用在当前环境缺失，对应图层可能无法显示。`:(media.length?`共 ${media.length} 个媒体引用，未发现缺失。`:'当前配置未引用自定义图片或视频。'),
     tab:media.length?'media':undefined,label:media.length?'打开素材管理':undefined
   });
   checks.push({
@@ -1354,7 +1429,91 @@ function preflightDialog(){
   dialog('开播前检查',`<div class="part-header"><b>${bad?bad+' 项需要留意':'检查通过'}</b><span class="mono">${checks.length} 项</span></div>
     <div class="preflight-list">${rows}</div>
     <p class="note">检查在本机完成，不会上传配置或素材。</p>
-    <div class="dialog-actions end">${btn('close','','关闭','secondary')}${btn('openSnapshots','logbook','本地快照','secondary')}</div>`);
+    <div class="dialog-actions end">${btn('close','','关闭','secondary')}${btn('openSnapshots','logbook',draft?'本地快照':'场景备份','secondary')}</div>`);
+}
+let dialogView,dialogTimer,summaryData,backupSelection,modalEpoch=0;
+function releaseDialog(){
+  modalEpoch++;
+  clearTimeout(dialogTimer);
+  dialogView?.destroy();dialogView=null;
+}
+modal.addEventListener('close',()=>{if(!modal.open)releaseDialog()});
+async function waitForConfig(){
+  flushLiveInput();designer.finish();
+  for(let i=0;i<3&&(sending||Object.keys(pending).length);i++){
+    await sync();if(tries)break;
+  }
+  if(tries||sending||Object.keys(pending).length||!connected)throw Error('请等配置同步完成后重试。');
+}
+function backupLabel(kind){
+  return ({auto:'自动备份',manual:'手动备份',restore:'恢复前备份',daily:'每日备份'})[kind];
+}
+let backupItems=[];
+async function backupList(){
+  dialog('场景备份与恢复','<p class="note">正在读取备份…</p>');
+  const epoch=modalEpoch;
+  const {items,issue}=await api('backups');
+  if(!modal.open||epoch!==modalEpoch)return;
+  backupItems=items;
+  const rows=items.map((item,i)=>`<div class="saved-scene backup-row">
+    <div><b>${backupLabel(item.kind)}</b><small>${esc(new Date(item.ts).toLocaleString())} · ${(item.bytes/1024).toFixed(1)} KB</small></div>
+    ${btn('previewBackup','right','预览','secondary','预览这份备份','data-i="'+i+'"')}</div>`).join('');
+  dialog('场景备份与恢复',`<div class="dialog-actions">${btn('backupNow','plus','立即备份','primary')}${btn('export','download','导出当前配置','secondary')}</div>
+    <p class="note">修改后自动备份，连续编辑时每 30 秒最多保存一份。保留最近 20 个版本和 10 份每日备份。备份包含所有场景，素材引用本地文件。</p>
+    ${issue?'<p class="error-text">上次自动备份未完成，请检查磁盘空间和写入权限。</p>':''}
+    <div class="scene-picks">${rows||'<p>暂无备份</p>'}</div>
+    ${readSnapshots().length?btn('legacySnapshots','logbook','查看旧版浏览器快照','linklike'):''}`);
+}
+async function previewBackup(item){
+  if(!item)return;
+  const epoch=modalEpoch;
+  const {config:data}=await api('backup?id='+encodeURIComponent(item.id));
+  if(!modal.open||modalEpoch!==epoch)return;
+  backupSelection={item,data};
+  dialog('预览场景备份',`<div class="part-header"><b>${backupLabel(item.kind)}</b><small>${esc(new Date(item.ts).toLocaleString())}</small></div>
+    <div class="backup-preview" id="backupPreview"></div>
+    <label class="field"><span>查看场景</span><select id="backupScene">${data.sceneBook.map(e=>'<option value="'+esc(e.id)+'"'+(e.id===data.currentScene?' selected':'')+'>'+esc(e.name)+'</option>').join('')}</select></label>
+    <p class="note">预览不影响直播画面。恢复会替换全部场景，直播连接和密钥保持不变。</p>
+    <div class="dialog-actions">${btn('openSnapshots','','返回','secondary')}${btn('exportBackup','download','导出备份','secondary')}${btn('restoreBackup','undo','恢复此版本','primary')}</div>`,'wide');
+  const select=$('#backupScene'),pane=$('#backupPreview');
+  dialogView=new Stage(pane);
+  select.onchange=()=>{
+    const view={...data,...sceneById(data,select.value),currentScene:select.value,sceneTransition:'none'};
+    const g=geometry(view);
+    pane.style.aspectRatio=g.w+'/'+g.h;
+    dialogView.set(view,true);dialogView.fit();
+  };
+  select.onchange();
+}
+function restoreBackup(){
+  const {item}=backupSelection;
+  confirmAction('恢复全部场景？','将恢复到 '+new Date(item.ts).toLocaleString()+' 的全部场景，输出立即更新。恢复前会先备份当前配置。','确认恢复',async()=>{
+    await waitForConfig();
+    const res=await api('backups/restore',{version,id:item.id});
+    if(res.version>=version){serverConfig=res.config;version=res.version;reconcile()}
+    edits.reset(c);paintHistory();toast('已恢复场景，原配置可在恢复前备份中找回。');
+  });
+}
+async function monitorDialog(){
+  dialog('输出监控','<div id="outputStats"></div><div class="dialog-actions end">'+btn('outputs','layers','分离输出','secondary')+btn('close','','完成','primary')+'</div>','wide');
+  const target=$('#outputStats');
+  const refresh=async()=>{
+    if(!modal.open||!target.isConnected)return;
+    if(!document.hidden){
+      try{
+        const data=await api('outputs');
+        if(target.isConnected)target.innerHTML=monitorMarkup(data,c,id=>layerName(c,id));
+      }catch{target.textContent='连接中断，正在重新检查…'}
+    }
+    if(target.isConnected&&modal.open)dialogTimer=setTimeout(refresh,4000);
+  };
+  await refresh();
+}
+async function summaryDialog(){
+  dialog('下播总结','<p class="note">正在读取本场数据…</p>');
+  const epoch=modalEpoch,data=await api('session?summary=1');
+  if(epoch!==modalEpoch||!modal.open)return;
+  summaryData=data;dialog('下播总结',summaryMarkup(data),'wide');
 }
 const snapKey='pugua.live.snapshots';let snapshotTimer=0,lastSnap='';
 function readSnapshots(){try{const v=JSON.parse(localStorage.getItem(snapKey)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
@@ -1403,7 +1562,8 @@ function configDialog(){
   dialog('配置管理',`<div class="dialog-menu">
     ${draft?btn('obs','download','下载本地版或生成定制 ZIP','secondary full'):''}
     ${btn('preflight','check','开播前检查','secondary full')}
-    ${btn('openSnapshots','logbook','本地快照与恢复','secondary full')}
+    ${btn('openSnapshots','logbook',draft?'本地快照与恢复':'场景备份与恢复','secondary full')}
+    ${draft?'':btn('outputStatus','monitor','输出监控','secondary full')+btn('sessionSummary','logbook','下播总结','secondary full')}
     ${btn('toggleDensity','monitor',document.documentElement.dataset.density==='compact'?'界面密度：紧凑（点击切换舒适）':'界面密度：舒适（点击切换紧凑）','secondary full')}
     ${btn('outputs','layers',draft?'预览分离输出':'分离输出','secondary full')}
     ${btn('shortcuts','keymap','快捷键与手势','secondary full')}
@@ -1653,6 +1813,7 @@ async function buttonAction(b){
   if(key){
     if(key==='scene')return scenePick(option);
     const chosen=typeof defaults[key]==='number'?Number(option):option;
+    if(key==='performanceMode')return setConfig({performanceMode:chosen},{label:'性能模式'});
     if(key==='skin')return setConfig({skin:chosen,accent:''});
     return editOwner(controlOwner(b),{[key]:chosen});
   }
@@ -1683,6 +1844,7 @@ async function buttonAction(b){
       const name=suggestName(c,entry.name),patch=addScene(c,name,sceneById(c,entry.id));
       designer.finish();setConfig(patch,{label:'复制场景'});modal.close();toast('已复制并切换到「'+name+'」');return;
     }
+    case 'disableDemo':demo=false;localSet('hoshi-demo','no');paint();return preflightDialog();
     case 'preflight':return preflightDialog();
     case 'preflightJump':{
       const id=b.dataset.item,target=b.dataset.tab;
@@ -1696,7 +1858,25 @@ async function buttonAction(b){
       }
       return;
     }
-    case 'openSnapshots':return snapshotsDialog();
+    case 'openSnapshots':return draft?snapshotsDialog():backupList();
+    case 'legacySnapshots':return snapshotsDialog();
+    case 'previewBackup':return previewBackup(backupItems[i]);
+    case 'restoreBackup':return restoreBackup();
+    case 'exportBackup':
+      b.disabled=true;
+      try{await backup(backupSelection.data);toast('已导出备份')}finally{b.disabled=false}
+      return;
+    case 'backupNow':
+      b.disabled=true;
+      try{
+        await waitForConfig();await api('backups/create',{version});
+        if(b.isConnected&&modal.open)await backupList();
+        toast('已备份全部场景');
+      }finally{b.disabled=false}
+      return;
+    case 'outputStatus':return monitorDialog();
+    case 'sessionSummary':return summaryDialog();
+    case 'saveSummary':return downloadSummary(summaryData);
     case 'saveSnapshotNow':saveSnapshot(true,'手动快照');snapshotsDialog();toast('已保存本地快照');return;
     case 'restoreSnapshot':{
       const snap=readSnapshots()[i];
@@ -2007,7 +2187,15 @@ async function buttonAction(b){
       try{await standalone(c);modal.close();toast('已保存独立 HTML，可用作 OBS 本地文件')}finally{b.disabled=false}
       return;
     case 'reset':return confirmAction('恢复默认配置','将移除所有自定义场景并重置全局设置。建议先导出配置。你仍然可以撤销这次更改。','恢复默认',()=>{designer.finish();setConfig({...openStudio(),language:c.language})});
-    case 'accept':if(finishDialog){await finishDialog();finishDialog=null}modal.close();return;
+    case 'accept':{
+      const accepted=finishDialog;b.disabled=true;
+      try{
+        if(accepted)await accepted();
+        if(accepted===finishDialog)finishDialog=null;
+        if(b.isConnected)modal.close();
+      }finally{b.disabled=false}
+      return;
+    }
     case 'close':modal.close();return;
     case 'theme':{
       showEditorMode(isDark()?'light':'dark');

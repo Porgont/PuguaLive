@@ -147,7 +147,23 @@ const safeFace=v=>{
 // donation amounts are retained in the standings.
 export class InteractionBoard{
   constructor(){this.reset()}
-  reset(){this.counts=new Map();this.seen=new Set()}
+  reset(){
+    this.counts=new Map();this.seen=new Set();this.nextOrder=0;this.top={chat:[],gift:[]};
+  }
+  // Only the sender's score can rise. Maintain two short leaderboards instead
+  // of sorting up to 20,000 names for every message batch. Preserve tie order.
+  rank(record,metric){
+    const top=this.top[metric],value=record[metric];
+    if(!value)return false;
+    const last=top[9];
+    if(last&&(value<last[metric]||value===last[metric]&&record.order>last.order))return false;
+    const old=top.indexOf(record);
+    if(old>=0)top.splice(old,1);
+    const slot=top.findIndex(r=>r[metric]<value||r[metric]===value&&r.order>record.order);
+    top.splice(slot<0?top.length:slot,0,record);
+    if(top.length>10)top.pop();
+    return true;
+  }
   add(rows){
     let changed=false;
     for(const row of rows){
@@ -157,7 +173,7 @@ export class InteractionBoard{
       const face=row.anonymous?'':safeFace(row.profile?.face);
       if(this.seen.has(row.id)){
         const existing=this.counts.get(user);
-        if(existing&&face&&existing.face!==face){existing.face=face;changed=true}
+        if(existing&&face&&existing.face!==face){existing.face=face;changed ||= this.top.chat.includes(existing)||this.top.gift.includes(existing)}
         continue;
       }
       this.seen.add(row.id);
@@ -165,21 +181,27 @@ export class InteractionBoard{
       let record=this.counts.get(user);
       if(!record){
         if(this.counts.size>=20000)continue;
-        record={user,chat:0,gift:0};this.counts.set(user,record);
+        record={user,chat:0,gift:0,order:this.nextOrder++};this.counts.set(user,record);
       }
-      if(face&&record.face!==face)record.face=face;
-      if(row.type==='gift')record.gift+=Math.round(bounded(row.count,1,1,1000000));
-      else record.chat++;
-      changed=true;
+      if(face&&record.face!==face){
+        record.face=face;
+        changed ||= this.top.chat.includes(record)||this.top.gift.includes(record);
+      }
+      const metric=row.type==='gift'?'gift':'chat';
+      record[metric]+=metric==='gift'?Math.round(bounded(row.count,1,1,1000000)):1;
+      if(this.rank(record,metric))changed=true;
     }
     return changed;
   }
   filter(blocked){
-    for(const user of this.counts.keys())if(blocked({user,text:''}))this.counts.delete(user);
+    this.top={chat:[],gift:[]};
+    for(const record of this.counts.values()){
+      if(blocked({user:record.user,text:''})){this.counts.delete(record.user);continue}
+      this.rank(record,'chat');this.rank(record,'gift');
+    }
   }
   snapshot(){
-    const values=[...this.counts.values()],top=metric=>values.filter(v=>v[metric]>0)
-      .sort((a,b)=>b[metric]-a[metric]).slice(0,10).map(v=>v.face?{user:v.user,value:v[metric],face:v.face}:{user:v.user,value:v[metric]});
+    const top=metric=>this.top[metric].map(v=>v.face?{user:v.user,value:v[metric],face:v.face}:{user:v.user,value:v[metric]});
     return {chat:top('chat'),gift:top('gift')};
   }
 }

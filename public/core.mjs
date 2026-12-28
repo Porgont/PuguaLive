@@ -178,7 +178,7 @@ export function widgetFontFamily(font,fontName){
 }
 const defaultDigits={gradient:false,end:'#6dd9ff',angle:115,glow:'#328cff',power:0,blur:12,blink:false};
 export const defaults = {
-  language:'zh',scene:'game', sceneTransition:'fade',sceneTransitionMs:450,eventRules:[], title:'夏日列车 · 沿着海岸线出发', titleIcon:true, chatTitle:'来聊聊天吧', awayTitle:'去倒杯水，马上回来', endTitle:'今天也谢谢你来',
+  language:'zh',performanceMode:'balanced',scene:'game', sceneTransition:'fade',sceneTransitionMs:450,eventRules:[], title:'夏日列车 · 沿着海岸线出发', titleIcon:true, chatTitle:'来聊聊天吧', awayTitle:'去倒杯水，马上回来', endTitle:'今天也谢谢你来',
   streamer:'Conium Acid', nameDecor:true, canvas:'16:9', height:1080, customW:1920,customH:1080, gameRatio:'16:9', gameW:16,gameH:9,gameBorder:true,gameRadius:0,
   layout:'right',sideSize:22, padding:20, skin:'ice',accent:'',glass:86,blur:21,decor:true, clock:true, nameTag:true,
   chat:true,chatSize:27, showUser:true, showFaces:true, showTitles:true, showMedals:true, showIcons:false, showGift:true,maxLines:7, blocked:'', expire:0,
@@ -754,7 +754,7 @@ const nums = {
   blur:[0,45],chatSize:[18,44],maxLines:[1,16],expire:[0,3600],offset:[-600,600],seconds:[2,240],
   breakMinutes:[0,90],breakUntil:[0,9999999999999],galleryEpoch:[0,9999999999999],galleryIndex:[0,23],sceneTransitionMs:[100,2000]
 };
-const choice = {language:['zh','en'],albumStyle:['square','vinyl'],cardAnchor:['tl','tr','bl','br'],chatOrder:['bottom','top'],chatRowStyle:['flat','bubble'],chatFaceShape:['circle','rounded','square'],lyricsMode:['both','main','sub'],scene:Object.keys(scenes),layout:['right','left','solo'],height:[720,1080,1440,2160],skin:Object.keys(skins),
+const choice = {performanceMode:['quality','balanced','low'],language:['zh','en'],albumStyle:['square','vinyl'],cardAnchor:['tl','tr','bl','br'],chatOrder:['bottom','top'],chatRowStyle:['flat','bubble'],chatFaceShape:['circle','rounded','square'],lyricsMode:['both','main','sub'],scene:Object.keys(scenes),layout:['right','left','solo'],height:[720,1080,1440,2160],skin:Object.keys(skins),
   frameMode:['auto','default','none'],sceneTransition:['none','fade','flash','zoom','slide','wipe'],
   canvas:canvases,gameRatio:ratios,fit:['cover','contain']};
 const legacyAlertKeys=['alerts','alertOptions','alertStyles','alertPlates','alertGap','alertLimit','alertAnchor','alertVolume',
@@ -1122,7 +1122,7 @@ function normalizeFields(c={},keys=null) {
         out[k][name]={x:clamp(clip.x,0,1),y:clamp(clip.y,0,1),z:clamp(clip.z,1,6)};
       }
     }else if(k==='eventRules'){
-      if(Array.isArray(v))out[k]=v.slice(0,24).map((r,i)=>{if(!r||typeof r!=='object')return null;const trigger=['chat','gift','follow','enter','like','scene'].includes(r.trigger)?r.trigger:'chat';const action=['scene','toast','filter'].includes(r.action)?r.action:'scene';return {id:typeof r.id==='string'&&r.id?r.id:'rule-'+i,enabled:r.enabled!==false,name:safeText(r.name||'规则 '+(i+1),24).trim()||('规则 '+(i+1)),trigger,match:safeText(r.match||'',40),action,value:safeText(r.value||'',40),cooldown:clamp(Math.round(Number(r.cooldown)||0),0,300)};}).filter(Boolean);
+      if(Array.isArray(v))out[k]=v.slice(0,24).map((r,i)=>{if(!r||typeof r!=='object')return null;const trigger=['chat','gift','follow','enter','like','scene'].includes(r.trigger)?r.trigger:'chat';const action=['scene','toast','filter'].includes(r.action)?r.action:'scene';return {id:typeof r.id==='string'&&/^[\w-]{1,64}$/.test(r.id)?r.id:'rule-'+i,enabled:r.enabled!==false,name:safeText(r.name||'规则 '+(i+1),24).trim()||('规则 '+(i+1)),trigger,match:safeText(r.match||'',40),action,value:safeText(r.value||'',40),cooldown:clamp(Math.round(Number(r.cooldown)||0),0,300)};}).filter(Boolean);
     }else if(k==='galleryItems'){
       if(Array.isArray(v))out[k]=[...new Set(v.filter(x=>typeof x==='string'&&(mediaId.test(x)||builtin.test(x))))].slice(0,24);
     }else if(choice[k]){
@@ -1188,7 +1188,7 @@ export const maxCustomScenes=24;
 export const sceneTemplates={game:'游戏',sing:'唱歌',chat:'聊天'};
 const templateIds=Object.keys(sceneTemplates);
 const customKey=/^scene-[1-9]\d{0,3}$/;
-const sceneKeys=Object.keys(defaults).filter(k=>!['blocked','appearancePresets','groupPresets','language'].includes(k));
+const sceneKeys=Object.keys(defaults).filter(k=>!['blocked','appearancePresets','groupPresets','language','performanceMode'].includes(k));
 export function sceneSnapshot(value){
   const snapshot=fieldsOf(normalizeFields(fieldsOf(value,[...sceneKeys,'clockMode',...legacyAlertKeys])),sceneKeys);
   // The editor wallpaper, logo and preview thumbnails are private to the project.

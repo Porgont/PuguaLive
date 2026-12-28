@@ -107,3 +107,30 @@ test('POST /api/upload-audio validates magic bytes and serves uploaded WAV',asyn
   assert.equal(got.headers['content-type'],'audio/wav');
   assert.deepEqual(got.value,wav);
 });
+
+test('only authenticated control can restore; current config is backed up and stale requests fail',async t=>{
+  const {request}=await harness(t);
+  const set=async patch=>(await request('/api/config',{patch})).value;
+  const first=await set({title:'场景A',performanceMode:'quality'});
+  const {id}=(await request('/api/backups/create',{version:first.version})).value;
+  const next=await set({title:'场景B',performanceMode:'low'});
+  assert.equal((await request('/api/backups/restore',{id,version:first.version})).code,409);
+  assert.equal((await request('/api/backup?id=..%2Fprivate.json')).code,404);
+  const link=(await request('/api/connections')).value.url;
+  const cookie='hoshiView='+new URL(link).searchParams.get('key');
+  assert.equal((await request('/api/backups',undefined,{cookie})).code,403);
+  assert.equal((await request('/api/outputs',undefined,{cookie})).code,403);
+  const restored=(await request('/api/backups/restore',{id,version:next.version})).value;
+  assert.equal(restored.config.title,'场景A');assert.equal(restored.config.performanceMode,'quality');
+  const before=(await request('/api/backups')).value.items.find(row=>row.kind==='restore');
+  assert.equal((await request('/api/backup?id='+before.id)).value.config.title,'场景B');
+});
+test('scene-entry rules execute in the service, once per switch without a feedback loop',async t=>{
+  const {request}=await harness(t);
+  const {switchScene}=await import('../public/scenes.mjs');
+  const set=async patch=>(await request('/api/config',{patch})).value.config;
+  const c=await set({eventRules:[{trigger:'scene',match:'sing',action:'filter',value:'过滤示例'},
+    {trigger:'scene',match:'sing',action:'scene',value:'game'}]});
+  const after=await set(switchScene(c,'sing'));
+  assert.equal(after.currentScene,'game');assert.equal(after.blocked,'过滤示例');
+});
