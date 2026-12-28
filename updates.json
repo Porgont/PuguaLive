@@ -1,5 +1,21 @@
 [
   {
+    "version": "4.7.1",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.7.1 · 长消息自动撑高卡片",
+    "notes": [
+      "普通弹幕、醒目留言、礼物、上舰和关注卡片会随内容换行、增高。弹幕列表也能显示超过三行的消息。",
+      "新场景和内置预设默认最多同时显示 10 张互动卡片，已有设置会保留。组件空间不足时优先保留醒目留言，拉高组件可同时显示更多卡片。",
+      "在内置直播间加了补收提示。弹幕密集时，只靠房间号连接可能会漏掉部分消息，建议保持补收开启。"
+    ],
+    "en": [
+      "Pugua Live V4.7.1 · Cards grow to fit long messages",
+      "Chat, Super Chat, gifts, memberships and follow cards wrap long text. Chat lists also show more than three lines per message.",
+      "New scenes and presets default to a maximum of 10 cards. Saved settings stay unchanged. Super Chats have priority when space is tight.",
+      "The built-in room explains why keeping chat supplementation on helps when chat is busy."
+    ]
+  },
+  {
     "version": "4.7",
     "date": "2026-12-28",
     "title": "蒲瓜牌直播工具 V4.7 · 房间号一键连接，后台只收弹幕",

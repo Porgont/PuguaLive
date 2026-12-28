@@ -383,6 +383,7 @@ export class CardFeed {
     this.audio=audio;this.ids=new Set();this.manual=[];this.manualSeq=0;this.lastTone=-Infinity;this.previewStep=-1;
   }
   mount(node,c,g){
+    this.sizes?.disconnect();
     this.node=node;if(!node)return;
     this.list=document.createElement('div');this.list.className='event-cards';node.append(this.list);
     const cardH=c.cardHeight||98;
@@ -391,8 +392,37 @@ export class CardFeed {
     this.list.style.setProperty('--card-h',cardH+'em');
     Object.assign(this.list.style,{fontSize:scale+'px',gap:c.cardGap+'em',
       justifyContent:c.cardAnchor[0]==='b'?'flex-end':'flex-start',alignItems:c.cardAnchor[1]==='r'?'flex-end':'flex-start'});
-    this.limit=clamp(Math.floor((node.clientHeight/scale+c.cardGap)/(cardH+c.cardGap)),1,c.cardLimit);
+    this.limit=c.cardLimit;
+    this.stage=node.closest('.live-stage');
+    this.sizes??=new ResizeObserver(()=>this.fitStack());
+    this.sizes.observe(node);
     this.key='';
+  }
+  // Measure in layout pixels, independent of editor zoom and entrance animations.
+  // Hidden rows stay measurable so that a font change or a resize can restore them.
+  fitStack(){
+    if(!this.node||!this.list.childElementCount)return;
+    const rows=[...this.list.children],heights=rows.map(row=>row.offsetHeight);
+    const gap=this.c.cardGap*this.c.cardUnit,h=this.node.clientHeight;
+    const stageH=this.stage?.clientHeight||0,y=this.node.offsetTop;
+    let total=heights.reduce((a,b)=>a+b,0)+gap*(rows.length-1);
+    const keep=new Set(rows.keys());
+    // The newest Super Chat is pinned at index zero. Retire older ordinary
+    // messages first, then older Super Chats, always leaving one complete card.
+    const retire=i=>{
+      if(keep.size>1&&total>h+.5){keep.delete(i);total-=heights[i]+gap}
+    };
+    rows.forEach((row,i)=>{if(row.dataset.event!=='sc')retire(i)});
+    for(const i of keep)if(i!==0)retire(i);
+    rows.forEach((row,i)=>row.toggleAttribute('data-shelved',!keep.has(i)));
+    // A tall single message may grow past the widget. Keep it on the canvas
+    // even when the widget sits on the bottom edge of the game layout.
+    const scale=stageH&&total>stageH?stageH/total:1;
+    const start=this.c.cardAnchor[0]==='b'?h-total:0;
+    const offset=stageH&&total>h?clamp(y+start,0,Math.max(0,stageH-total*scale))-y-start*scale:0;
+    this.list.style.top=offset?offset+'px':'';
+    this.list.style.transformOrigin='top center';
+    this.list.style.transform=scale<1?'scale('+scale+')':'';
   }
   receive(rows,seed=false){
     const c=this.c;
@@ -460,7 +490,8 @@ export class CardFeed {
       const offset=Math.floor(now/4200);
       const kinds=Object.keys(cardNames).filter(type=>opts[type]?.on);
       if(kinds.length){
-        for(let i=offset-this.limit+1;i<=offset;i++){
+        const previewLimit=clamp(Math.floor((this.node.clientHeight/c.cardUnit+c.cardGap)/(c.cardHeight+c.cardGap)),1,this.limit);
+        for(let i=offset-previewLimit+1;i<=offset;i++){
           const type=kinds[((i%kinds.length)+kinds.length)%kinds.length];
           const [user,text,,profile]=examples[((i%examples.length)+examples.length)%examples.length];
           const event=type==='message'?null:trialEvent(type,3,c.language);
@@ -481,9 +512,10 @@ export class CardFeed {
     this.key=key;
     const current=new Map([...this.list.children].map(node=>[node.dataset.id,node]));
     const keep=new Set(items.map(r=>String(r.id)));
-    for(const [id,node] of current)if(!keep.has(id))node.remove();
+    for(const [id,node] of current)if(!keep.has(id)){this.sizes.unobserve(node);node.remove()}
     const minimal=matchMedia('(prefers-reduced-motion: reduce)').matches;
     let cursor=this.list.firstElementChild;
+    let inserted=false;
     for(const row of items){
       const previous=current.get(String(row.id));
       const rev=(row.revision||0)+':'+(row.count||1);
@@ -496,12 +528,10 @@ export class CardFeed {
       const el=createEventCard(c,row,!!row.manual,row.count||1,row.platePosition);
       if(row.sample)el.dataset.sample='';
       el.chatRevision=rev;
-      if(previous){previous.replaceWith(el);if(previous===cursor)cursor=el.nextElementSibling}
+      if(previous){this.sizes.unobserve(previous);previous.replaceWith(el);if(previous===cursor)cursor=el.nextElementSibling}
       else this.list.insertBefore(el,cursor);
-      const name=el.querySelector('.ev-user b');
-      if(name?.textContent&&name.clientWidth&&name.scrollWidth>name.clientWidth){
-        name.style.fontSize=Math.max(16,c.cardStyles[type].nameSize*name.clientWidth/(name.scrollWidth+1))+'em';
-      }
+      this.sizes.observe(el,{box:'border-box'});
+      inserted=true;
       const motionKind=opt?.motion||'slide';
       if(!previous&&!minimal&&motionKind!=='none'){
         const transform=motionKind==='pop'?'scale(.82)':motionKind==='slide'?'translateX(-12%)':'none';
@@ -514,15 +544,11 @@ export class CardFeed {
       const bar=el.querySelector('.ev-progress'),seconds=el.querySelector('.ev-seconds');
       if(ms&&left>0){
         bar.animate([{transform:`scaleX(${left/ms})`},{transform:'scaleX(0)'}],{duration:left,fill:'forwards'});
-        if(seconds)seconds.dataset.expires=now+left;
+        if(seconds){seconds.dataset.expires=now+left;seconds.textContent=Math.ceil(left/1000)+'s'}
       }else{bar.hidden=true;if(seconds)seconds.hidden=true}
-      if(!minimal){
-        const caption=el.querySelector('.ev-caption'),span=caption.firstElementChild;
-        const over=span.offsetWidth-caption.clientWidth;
-        if(over>0)span.animate([{transform:'none'},{transform:`translateX(-${over}px)`}],
-          {duration:ms?Math.max(350,left*.76):Math.max(3500,over*26),delay:ms?left*.1:750,iterations:ms?1:Infinity,direction:'alternate',fill:'both'});
-      }
     }
+    // Removing an expired card alone won't resize its siblings or the fixed box.
+    if(!inserted)this.fitStack();
   }
   tick(now){
     if(!this.node)return;
@@ -537,6 +563,7 @@ export class CardFeed {
     if(expired)this.draw(this.lastRows||[],now,false,[]);
   }
   destroy(){
+    this.sizes?.disconnect();this.stage=null;
     this.manual=[];this.node=null;this.list=null;this.ctx?.close().catch(()=>{});
   }
 }

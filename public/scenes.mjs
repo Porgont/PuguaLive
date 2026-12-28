@@ -21,7 +21,7 @@ function frosted(blur,...ids){
 }
 const portrait={
   showGame:false,gallery:false,galleryItems:[],chat:false,
-  cards:true,cardOptions:cardOptions(true),cardStyles:{...projectedCards(),message:projected({radius:15})},cardLimit:6,cardAnchor:'tl',
+  cards:true,cardOptions:cardOptions(true),cardStyles:{...projectedCards(),message:projected({radius:15})},cardAnchor:'tl',
   lyricsStyle:{bgColor:'#ffffff',bgOpacity:66,radius:15,color:'#454545',activeColor:'#1c1c1c',fontSize:38,align:'left',shadow:1},
   widgetStyles:{lyrics:{lineHeight:1.2},music:{radius:15},chat:{alpha:82,radius:15,fontSize:26,lineHeight:1,letterSpacing:0,rowGap:10},clock:{alpha:0,fontSize:55}}
 };
@@ -32,7 +32,7 @@ const layouts={
   game:{
     cards:true,lyrics:true,rolling:true,
     cardOptions:cardOptions(false),
-    cardStyles:projectedCards({radius:15}),cardLimit:3,cardAnchor:'tl',
+    cardStyles:projectedCards({radius:15}),cardAnchor:'tl',
     lyricsStyle:{bgColor:'#292929',bgOpacity:69,radius:15,color:'#ffffff',activeColor:'#ffffff',fontSize:35,align:'left',shadow:12},
     layerOrder:['rolling','lyrics','gallery','music','chat','cards','title','nameTag','clock','liveBadge','game'],
     widgets:boxes({rolling:[20,87,1440,265,23],cards:[877,936,583,144,19],lyrics:[1478,773,422,287,22],music:[20,916,835,144,20],gallery:[1478,512,422,246,21],chat:[1478,20,422,472,19]}),

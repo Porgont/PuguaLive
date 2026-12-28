@@ -47,6 +47,7 @@ export function renderCardExample(host,view,type,rank,night){
   // The sample is laid out in 540 design units like the on-air card. Keep
   // pixel-based projections and glow in step with its responsive type scale.
   config.cardUnit=stack.clientWidth/540||1;
+  stack.style.setProperty('--card-h',(view.cardHeight||98)+'em');
   bg.classList.toggle('dark-view',night);
   bg.style.setProperty('--content-filter',fx?.soften?'blur('+fx.soften+'em)':'none');
   bg.querySelector('[data-sky]').innerHTML=icon(night?'sun':'moon',16);

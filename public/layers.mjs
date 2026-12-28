@@ -453,8 +453,9 @@ function cardSection(c,kind,rank,id){
     range('cardVolume','提示音音量',c,0,100,'%')+
     select('cardAnchor','堆叠位置',[['tl','左上方'],['tr','右上方'],['bl','左下方'],['br','右下方']],c.cardAnchor)+
     range('cardLimit','最多同时显示',c,1,16,' 张')+
-    range('cardHeight','单张卡片高度',c,56,360,' px')+
-    range('cardGap','卡片间距',c,0,36,' px');
+    range('cardHeight','单张卡片最低高度',c,56,360,' px')+
+    range('cardGap','卡片间距',c,0,36,' px')+
+    '<p class="note">长消息会自动换行并撑高卡片。想同时显示更多卡片，可以在画布上拉高组件。</p>';
   const filtersAndText=row(number('cardMinPrice','SC 最低金额 (¥)',c,0,10000),number('cardMinGift','礼物最少数量',c,1,10000))+
     `<label class="ws-input"><span>礼物动词</span><input type="text" maxlength="16" data-setting="giftVerb" value="${esc(c.giftVerb||'')}" placeholder="送出"></label>`+
     `<label class="ws-input"><span>上舰动词</span><input type="text" maxlength="16" data-setting="guardVerb" value="${esc(c.guardVerb||'')}" placeholder="开通了"></label>`+

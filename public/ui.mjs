@@ -134,12 +134,13 @@ function roomControls(bili,conn){
       <div class="supplement-heading"><h3 id="supplementTitle">${icon('btv',18)}<span>内置直播间</span></h3>
         <span id="supplementState"></span></div>
       <p id="supplementNote" role="status"></p>
+      <p id="supplementTip">建议保持补收开启。弹幕密集时，只靠房间号连接可能会漏掉部分弹幕。</p>
       ${btn('showRoom','monitor','查看直播间','secondary full','查看直播间','hidden')}
     </section>`:tip('输入房间号即可接收弹幕和礼物等互动。需要补收弹幕时，请在高级设置里选择浏览器扩展。')}
   <details class="source-options room-advanced" id="roomAdvanced">
     <summary>高级设置</summary>
     <div class="room-settings">
-      ${embedded?'<label class="checkline"><input type="checkbox" id="autoSupplement" checked>连接时自动补收弹幕</label>':''}
+      ${embedded?'<label class="checkline"><input type="checkbox" id="autoSupplement" checked aria-describedby="supplementTip">连接时自动补收弹幕</label>':''}
       <label class="checkline"><input type="checkbox" id="history" checked>连接时显示最近的弹幕</label>
       ${!embedded&&conn.roomBrowser?'<label class="checkline"><input type="checkbox" id="roomPage" checked>实时连接不可用时启用独立浏览器</label>':''}
       ${conn.relay?`<details class="source-options room-backup">
@@ -153,6 +154,7 @@ function roomControls(bili,conn){
         tip('请在直播电脑的本地控制台管理补收。')}
       <details class="source-options"><summary>弹幕是如何接收的？</summary>
         <p class="note">房间号连接接收实时弹幕和礼物等互动。补收仅添加缺少的弹幕，同一条消息会尽量合并昵称、头像和表情。</p>
+        <p class="note">补收条数只统计额外收到的弹幕。显示 0 条时，可能是房间号连接已经收到了这些消息。</p>
         ${sourceHelp('recent',true)}${!embedded&&conn.roomBrowser?sourceHelp('page',true):''}
       </details>
     </div>

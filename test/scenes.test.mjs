@@ -48,7 +48,7 @@ test('fresh projects match three independent 1080p layouts, without media or act
   for(const c of [talking,singing]){
     assert.equal(c.scene,'game');
     assert.ok(c.cards&&!c.chat&&!c.showGame&&!c.gallery);
-    assert.deepEqual([c.cardOptions.message.on,c.cardOptions.message.seconds,c.cardLimit,c.cardAnchor,c.cardStyles.message.radius],[true,0,6,'tl',15]);
+    assert.deepEqual([c.cardOptions.message.on,c.cardOptions.message.seconds,c.cardLimit,c.cardAnchor,c.cardStyles.message.radius],[true,0,10,'tl',15]);
     assert.equal(c.widgetStyles.clock.fontSize,55);
     for(const id of ['cards','music','lyrics'])assert.equal(widgetBlur(c,id),21);
   }
@@ -206,6 +206,9 @@ test('full project media includes inactive scenes, standalone output keeps only 
 test('sample cards are quiet, respect enabled types and skip real rows',()=>{
   const feed=new CardFeed(false);
   feed.c=openStudio();
+  assert.equal(feed.c.cardLimit,10);
+  assert.equal(normalize({}).cardLimit,10);
+  assert.equal(openStudio({cardLimit:4}).cardLimit,4);
   assert.equal(feed.c.cardOptions.message.on,false);
   assert.equal(trialEvent('message').type,'message');
   assert.equal(trialEvent('gift',3,'en').gift,'Flower');

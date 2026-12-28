@@ -187,7 +187,7 @@ export const defaults = {
   rolling:false,...rollPresets.normal,rollSize:33,rollAlpha:94,rollStroke:3,rollColor:true,rollNames:true,rollFaces:true,rollTitles:true,rollMedals:true,rollGifts:true,
   rollPlates:{mode:'simple',order:'cycle',index:0,items:[]},rollBg:'#10264a',rollBgAlpha:0,rollRadius:99,rollBorder:3,rollBorderColor:'#ffffff',
   rollSafe:false,safeX:34,safeY:32,safeW:32,safeH:36,
-  cards:false,cardPlates:{...plateDefaults,items:[]},cardVolume:25,cardOptions:initialCardOptions,cardStyles:initialCards,cardGap:10,cardHeight:98,cardLimit:5,cardAnchor:'bl',fromAlerts:'',
+  cards:false,cardPlates:{...plateDefaults,items:[]},cardVolume:25,cardOptions:initialCardOptions,cardStyles:initialCards,cardGap:10,cardHeight:98,cardLimit:10,cardAnchor:'bl',fromAlerts:'',
   cardMinPrice:0,cardMinGift:1,giftVerb:'',guardVerb:'',followText:'',
   clockIcon:true,clockFace:{...defaultDigits},clock24:true,clockSeconds:true,clockDate:false,albumStyle:'square',albumPeriod:12,
   timer:false,timerIcon:true,timerFace:{...defaultDigits},timerFromClock:false,timerStart:0,timerHeld:0,
@@ -815,7 +815,7 @@ function alertsLayerOptions(raw,fromId){
     cardStyles:cleanCardStyles({message:frostedCard,...(raw?.alertStyles||{})}),
     cardPlates:cleanPlates(raw?.alertPlates,mediaId),
     cardGap:Number.isFinite(raw?.alertGap)?clamp(Math.round(raw.alertGap),0,36):10,
-    cardLimit:Number.isFinite(raw?.alertLimit)?clamp(Math.round(raw.alertLimit),1,16):3,
+    cardLimit:Number.isFinite(raw?.alertLimit)?clamp(Math.round(raw.alertLimit),1,16):defaults.cardLimit,
     cardAnchor:['tl','tr','bl','br'].includes(raw?.alertAnchor)?raw.alertAnchor:'tl',
     cardVolume:Number.isFinite(raw?.alertVolume)?clamp(Math.round(raw.alertVolume),0,100):25,
     fromAlerts:fromId

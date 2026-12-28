@@ -271,6 +271,8 @@ label.toggle-line{cursor:pointer}
 #supplementState{flex:none;color:var(--blue);background:var(--active);border-radius:12px;font-size:12px;font-weight:650;padding:3px 9px}
 #chatSupplement[data-state=online] #supplementState{background:var(--blue);color:var(--active)}
 #supplementNote{font-size:13px;font-weight:600;line-height:1.55;color:var(--text);margin:0}
+#supplementTip{margin:0;padding-top:8px;border-top:1px solid var(--blue-line);font-size:13px;line-height:1.55;color:var(--text)}
+#chatSupplement:is([data-state=off],[data-state=failed],[data-state=paused],[data-state=missing]) #supplementTip{font-weight:650;color:var(--danger)}
 #chatSupplement .source-help{padding-bottom:10px;border-bottom:1px solid var(--stroke)}
 .supplement-steps{display:grid;gap:10px;list-style:none;counter-reset:relay-step;padding:0;margin:4px 0;font-size:13.5px;line-height:1.6;color:var(--text);overflow-wrap:anywhere}
 .supplement-steps li{counter-increment:relay-step;min-width:0;padding-inline-start:29px;position:relative}

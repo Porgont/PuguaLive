@@ -766,8 +766,24 @@ class WidgetPlayback{
       if(previous){previous.replaceWith(item);if(previous===cursor)cursor=item.nextElementSibling}
       else panel.insertBefore(item,cursor);
     }
-    if(changed){
-      while(panel.scrollHeight>panel.clientHeight+1&&panel.childElementCount>1)(topFirst?panel.lastChild:panel.firstChild).remove();
+    if(changed&&panel.scrollHeight>panel.clientHeight+1){
+      // Measure the whole stack once. Long messages wrap like interactive cards.
+      const lines=[...panel.children],style=getComputedStyle(panel);
+      const room=panel.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
+      const gap=parseFloat(style.rowGap)||0;
+      if(!topFirst)lines.reverse();
+      let used=0,fit=0;
+      for(const line of lines){
+        const height=line.offsetHeight;
+        if(fit&&used+height>room+.5)break;
+        used+=height+gap;fit++;
+      }
+      const full=lines[0].offsetHeight;
+      for(const line of lines.slice(fit))line.remove();
+      if(room>0&&full>room){
+        lines[0].style.transformOrigin='top left';
+        lines[0].style.scale=String(room/full);
+      }
     }
   }
   renderSongTitles(now){

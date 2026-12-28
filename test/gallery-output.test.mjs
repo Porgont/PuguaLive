@@ -137,6 +137,8 @@ test('room ID and open platform are the only primary sources, with a desktop log
     assert.match(html,/id="room"[^>]*value="55"/);
     assert.match(html,/data-act="loginRoom"/);
     assert.match(html,/id="autoSupplement" checked/);
+    assert.match(html,/id="supplementTip">[^<]*只靠房间号连接可能会漏掉部分弹幕/);
+    assert.ok(html.indexOf('id="supplementTip"')<html.indexOf('id="roomAdvanced"'));
     assert.doesNotMatch(html,/id="roomPage"|data-act="embeddedRelay"/);
     assert.match(html,/<details [^>]*id="roomAdvanced">\s*<summary>高级设置<\/summary>/);
     assert.match(html,/data-act="activateSupplement"[^>]*disabled/);
