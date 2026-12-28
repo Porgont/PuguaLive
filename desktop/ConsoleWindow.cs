@@ -15,12 +15,14 @@ namespace PuguaLive {
         readonly Action quit, fallback;
         readonly Label status;
         readonly bool softwareRendering;
+        readonly int serverId;
         Control view;
         bool asking, failed, wasMinimized;
         FormWindowState lastState = FormWindowState.Normal;
 
-        internal ConsoleWindow(string address, Icon logo, Version version, Action quit, Action fallback, bool softwareRendering) {
+        internal ConsoleWindow(string address, Icon logo, Version version, Action quit, Action fallback, bool softwareRendering, int serverId) {
             home = new Uri(address);
+            this.serverId = serverId;
             this.softwareRendering = softwareRendering;
             this.quit = quit;
             this.fallback = fallback;
@@ -115,6 +117,7 @@ namespace PuguaLive {
             var core = web.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
+            BindResourceMeter(core, serverId);
             await BindRoomControls(core);
             if (IsDisposed || Disposing) return;
             core.NavigationStarting += (sender, args) => {
@@ -138,6 +141,7 @@ namespace PuguaLive {
                     if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) UseBrowser();
                     return;
                 }
+                ReportEditorVisibility(core);
                 if (status.IsDisposed) return;
                 status.Dispose();
                 web.BringToFront();
@@ -172,10 +176,11 @@ namespace PuguaLive {
         }
         void UpdateVisibility() {
             if (view == null || view.IsDisposed) return;
-            // WebView2 propagates this to document.hidden. The editor already
-            // pauses the preview and progress timers without suspending OBS.
+            // Some WebView2 versions keep document.hidden false in the tray.
+            // Notify the editor only. The relay and OBS keep running.
             bool shown = Visible && WindowState != FormWindowState.Minimized;
             view.Visible = shown && !roomSelected;
+            ReportEditorVisibility((view as WebView2)?.CoreWebView2);
             SetMemoryTarget(view, shown && !roomSelected);
             if (roomView != null && !roomView.IsDisposed) {
                 bool front = shown && roomSelected;

@@ -85,7 +85,7 @@ foreach ($ref in 'mscorlib','System','System.Core','System.Drawing','System.Wind
     $options += "/reference:$framework\$ref.dll"
 }
 $options += @("/reference:$runtime\Microsoft.Web.WebView2.Core.dll","/reference:$runtime\Microsoft.Web.WebView2.WinForms.dll")
-$options += @("$source\Launcher.cs","$source\TrayHost.cs","$source\ConsoleWindow.cs","$source\RoomRelay.cs","$source\LocalReset.cs")
+$options += @("$source\Launcher.cs","$source\TrayHost.cs","$source\ConsoleWindow.cs","$source\RoomRelay.cs","$source\LocalReset.cs","$source\Resources.cs")
 & $dotnet $compiler @options
 if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
 if ($SigningThumbprint) {

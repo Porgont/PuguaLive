@@ -19,7 +19,8 @@ import {cropImage} from './crop.mjs';
 import {plateAction,addPlateFiles} from './plateeditor.mjs';
 import {createLayoutEditor} from './layout.mjs';
 import {btn,tool,tip} from './controls.mjs';
-import {shell,sceneButtons,designPane,layersDockPane,connectPane,musicPane,mediaPane,LIVE_VERSION,LIVE_RELEASES_URL,LIVE_DOWNLOAD_URL} from './ui.mjs';
+import {createResourceMeter} from './resources.mjs';
+import {shell,performanceNames,sceneButtons,designPane,layersDockPane,connectPane,musicPane,mediaPane,LIVE_VERSION,LIVE_RELEASES_URL,LIVE_DOWNLOAD_URL} from './ui.mjs';
 import {openStudio,sceneForKey,customScenes,addScene,renameScene,removeScene,sceneById,suggestName,switchScene,applyTemplate,copySceneDesign} from './scenes.mjs';
 import {audioRefs,backup,restore,importScene,upload,uploadClip,decodeFile,standalone,mediaRefs} from './files.mjs';
 import {moveCustomScene} from './scenes.mjs';
@@ -32,6 +33,8 @@ const html=(sel,value)=>{const el=$(sel);if(el)el.innerHTML=value};
 const put=(sel,value)=>{const el=$(sel);if(el&&el.textContent!==value)el.textContent=value};
 const modal=$('#modal');
 const browserMode=document.documentElement.dataset.edition==='browser';
+let hiddenByHost=false;
+const editorHidden=()=>document.hidden||hiddenByHost;
 let draft,output;
 function popDraft(parts=null){
   const existing=output?.container.ownerDocument.defaultView;
@@ -293,7 +296,7 @@ function applyPreviewPause(){
   if(!box||!preview)return;
   preview.classList.toggle('preview-paused',previewPaused);
   box.hidden=!previewPaused;
-  stage?.suspend(previewPaused||document.hidden);
+  stage?.suspend(previewPaused||editorHidden());
   if(toggleBtn){
     toggleBtn.setAttribute('aria-pressed',String(previewPaused));
     toggleBtn.innerHTML=icon(previewPaused?'play':'pause',16)+'<span>'+(previewPaused?'恢复预览':'暂停预览')+'</span>';
@@ -301,6 +304,17 @@ function applyPreviewPause(){
   }
   const sb=$('#sbPreview');
   if(sb){sb.textContent=previewPaused?'预览已暂停':'预览运行中';sb.classList.toggle('is-paused',previewPaused)}
+}
+function syncPerformancePicker(){
+  const picker=$('.performance-picker');
+  if(!picker||picker.dataset.mode===c.performanceMode)return;
+  picker.dataset.mode=c.performanceMode;
+  put('#performanceName',performanceNames[c.performanceMode]);
+  for(const b of picker.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.val===c.performanceMode));
+}
+function closePerformancePicker(picker){
+  picker.open=false;
+  picker.querySelector('summary').focus({preventScroll:true});
 }
 function paint(render=false){
   const g=geometry(c);
@@ -334,6 +348,7 @@ function paint(render=false){
     active.title=active.textContent=sceneName(c);
   }
   put('#viewSize',g.w+' × '+g.h);
+  syncPerformancePicker();
 
   for(const e of all('nav button'))e.setAttribute('aria-current',e.dataset.tab===tab?'page':'false');
   paintHistory();
@@ -669,7 +684,7 @@ function retryClock(){
   const roomRetry=embeddedRoom?.retryAt||0;
   const el=$('#retryCountdown'),waiting=bili?.retryAt>0||roomRetry>Date.now();
   if(el)el.hidden=!waiting;
-  if(!waiting||document.hidden)return;
+  if(!waiting||editorHidden())return;
   const secs=Math.max(0,Math.ceil((bili.retryAt?bili.retryAt-(stage?.now()||Date.now()):roomRetry-Date.now())/1000)),en=c.language==='en';
   const label=(bili.retryAt?'':en?'Room · ':'内置直播间 · ')+(en?(secs?'Retry in '+secs+'s':'Reconnecting…'):(secs?secs+' 秒后自动重连':'正在重新连接…'));
   put('#retryCountdown',label);put('#sbConn b',label);
@@ -678,7 +693,7 @@ function retryClock(){
 async function qualityTick(){
   clearTimeout(qualityJob);
   const node=$('#qualityPanel'),epoch=++qualityEpoch;
-  if(document.hidden||!node?.open||draft)return;
+  if(editorHidden()||!node?.open||draft)return;
   try{
     const data=await api('session');
     if(epoch!==qualityEpoch||!node.isConnected)return;
@@ -689,13 +704,13 @@ async function qualityTick(){
 document.addEventListener('toggle',e=>{if(e.target.id==='qualityPanel')qualityTick()},true);
 function scheduleProgress(){
   clearTimeout(progressJob);
-  if(document.hidden)return;
+  if(editorHidden())return;
   renderProgress();
   progressJob=setTimeout(scheduleProgress,tab==='music'&&music?.track?.playing?(c.performanceMode==='low'?500:300):1000);
 }
 function showConnection(){
   clearTimeout(statusJob);statusJob=0;
-  if(document.hidden)return;
+  if(editorHidden())return;
   showPortraitStats();
   const el=$('#connectionState');
   const names={online:'已连接',idle:'未连接',waiting:'等待消息',pending:bili.mode==='relay'?'等待扩展':'连接中',error:'连接失败',retry:'正在重试'};
@@ -761,7 +776,7 @@ function showTrack(){
   renderProgress();
 }
 function renderProgress(){
-  if(document.hidden)return;
+  if(editorHidden())return;
   designer?.updateCountdownButton();
   const editor=$('#partFields .gallery-editor');
   if(editor){
@@ -800,12 +815,12 @@ function onEvent(k,v){
   if(k==='messages')voice.reader.receive(v);
   if(k==='bili'&&bili&&(bili.mode!==v.mode||bili.room!==v.room))voice.reader.clear();
   stage.receive(k,v);output?.receive(k,v);
-  if(!document.hidden&&(k==='messages'||k==='snapshot'))showPortraitStats();
+  if(!editorHidden()&&(k==='messages'||k==='snapshot'))showPortraitStats();
   if(k==='bili'){
     const instant=!bili||v.state!==bili.state||v.mode!==bili.mode||v.supplement!==bili.supplement||v.retryAt!==bili.retryAt;
     bili=v;syncEmbedded();
     if(instant)showConnection();
-    else if(!document.hidden&&!statusJob)statusJob=setTimeout(showConnection,c.performanceMode==='low'?750:250);
+    else if(!editorHidden()&&!statusJob)statusJob=setTimeout(showConnection,c.performanceMode==='low'?750:250);
   }
   if(k==='music'){music=v;showTrack()}
 }
@@ -973,11 +988,22 @@ async function boot(){
     onlineStream=draft?draft.listen(onEvent,onConnection):listen('editor',onEvent,onConnection);
     if(conn.missing)toast('有 '+conn.missing+' 张图片已被浏览器清除，请重新上传或导入备份。',true);
     else if(draft&&!conn.canSave)toast('当前浏览器无法保存草稿，离开前请先导出 JSON。',true);
-    scheduleProgress();
-    document.addEventListener('visibilitychange',()=>{
-      stage?.suspend(previewPaused||document.hidden);
-      scheduleProgress();qualityTick();showConnection();
+    const meter=$('#resourceMeter');
+    const sample=meter&&createResourceMeter(meter,()=>editorHidden()||$('#studio').hidden);
+    let wasHidden;
+    function syncVisibility(){
+      const hidden=editorHidden();
+      if(hidden===wasHidden)return;
+      wasHidden=hidden;
+      stage.suspend(previewPaused||hidden);
+      sample?.();scheduleProgress();qualityTick();showConnection();
+    }
+    document.addEventListener('visibilitychange',syncVisibility);
+    if(meter)globalThis.chrome?.webview?.addEventListener('message',({data})=>{
+      if(data?.kind!=='pugua.visibility')return;
+      hiddenByHost=!data.visible;syncVisibility();
     });
+    syncVisibility();
     function routeToTab(){
       const target=location.hash.slice(1);
       if(target==='update'&&draft)browserGuide(true);
@@ -1499,7 +1525,7 @@ async function monitorDialog(){
   const target=$('#outputStats');
   const refresh=async()=>{
     if(!modal.open||!target.isConnected)return;
-    if(!document.hidden){
+    if(!editorHidden()){
       try{
         const data=await api('outputs');
         if(target.isConnected)target.innerHTML=monitorMarkup(data,c,id=>layerName(c,id));
@@ -1813,7 +1839,12 @@ async function buttonAction(b){
   if(key){
     if(key==='scene')return scenePick(option);
     const chosen=typeof defaults[key]==='number'?Number(option):option;
-    if(key==='performanceMode')return setConfig({performanceMode:chosen},{label:'性能模式'});
+    if(key==='performanceMode'){
+      const picker=b.closest('.performance-picker');
+      if(picker)closePerformancePicker(picker);
+      // Keep in-progress forms intact when using the shortcut on another tab.
+      return setConfig({performanceMode:chosen},{label:'性能模式',render:tab==='design'&&designSub==='layout'});
+    }
     if(key==='skin')return setConfig({skin:chosen,accent:''});
     return editOwner(controlOwner(b),{[key]:chosen});
   }
@@ -2374,7 +2405,13 @@ async function buttonAction(b){
   }
   drawControls(true);
 }
+function dismissPerformancePicker(e){
+  const picker=$('.performance-picker[open]');
+  if(picker&&!picker.contains(e.target))picker.open=false;
+}
+document.addEventListener('focusin',dismissPerformancePicker);
 document.addEventListener('click',e=>{
+  dismissPerformancePicker(e);
   const b=e.target.closest('[data-act],[data-key]');
   if(!b||b.disabled)return;
   if(designer?.transforming&&!modal.open&&b.dataset.act!=='shortcuts'&&b.dataset.act!=='expand'){
@@ -2459,6 +2496,18 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.defaultPrevented||$('#cropbox').open||!c||document.querySelector('dialog[open]:not(#modal)'))return;
+  const picker=$('.performance-picker[open]');
+  if(picker&&e.key==='Escape'){
+    e.preventDefault();closePerformancePicker(picker);return;
+  }
+  if(e.target.closest('.performance-picker')&&['ArrowUp','ArrowDown','Home','End'].includes(e.key)){
+    e.preventDefault();
+    const menu=e.target.closest('.performance-picker'),items=[...menu.querySelectorAll('button')];
+    menu.open=true;
+    const i=items.indexOf(e.target),n=items.length;
+    const next=e.key==='Home'?0:e.key==='End'?n-1:i<0?items.findIndex(b=>b.dataset.val===c.performanceMode):(i+(e.key==='ArrowUp'?-1:1)+n)%n;
+    items[next].focus();return;
+  }
   if(e.key==='Enter'&&e.target.id==='room'&&!modal.open){
     e.preventDefault();$('[data-act="connect"]')?.click();return;
   }

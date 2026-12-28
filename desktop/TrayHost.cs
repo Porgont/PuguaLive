@@ -145,7 +145,7 @@ namespace PuguaLive {
             if (browserFallback) { OpenBrowser(); return; }
             try {
                 if (window == null || window.IsDisposed) {
-                    window = new ConsoleWindow(service.Address, logo, version, ExitThread, Fallback, prefs.softwareRendering);
+                    window = new ConsoleWindow(service.Address, logo, version, ExitThread, Fallback, prefs.softwareRendering, service.Id);
                 }
                 window.ShowConsole();
             } catch { Fallback(); }

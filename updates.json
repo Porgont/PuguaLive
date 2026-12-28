@@ -1,5 +1,21 @@
 [
   {
+    "version": "4.8.2",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.8.2 · 快速切换性能模式与查看资源占用",
+    "notes": [
+      "控制台右上角新增「性能模式」大按钮，显示当前档位。点开即可切换画质优先、均衡或低占用，原布局页的设置同步更新。",
+      "底部状态栏显示 CPU 和内存占用。独立窗口显示直播工具和整机数据，用浏览器打开时显示后台服务和整机数据。读数只在本机控制台显示。",
+      "最小化、收进托盘或切到内置直播间时，控制台暂停采样和预览绘制，弹幕补收与 OBS 输出继续运行。"
+    ],
+    "en": [
+      "Pugua Live V4.8.2 · Performance switch and resource monitor",
+      "Switch between Quality, Balanced and Low load from the top right of the console or the original Layout panel.",
+      "The local status bar shows CPU and memory for the live tool and the system. In an external browser it shows the local service and system instead.",
+      "Hiding the console or switching to the embedded room pauses sampling and preview rendering while chat and OBS output continue."
+    ]
+  },
+  {
     "version": "4.8.1",
     "date": "2026-12-28",
     "title": "蒲瓜牌直播工具 V4.8.1 · 弹幕补收与多路输出优化",

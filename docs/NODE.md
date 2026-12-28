@@ -26,4 +26,4 @@
 
 发布前更新 `version.json`、`updates.json` 和 `desktop/pins.json`。将同一份干净的 ZIP 上传到 GitHub Releases 和站内下载目录，比较两端的字节数及 SHA-256。网页版保持 V4.3，只同步本地版下载信息。
 
-从 V4.8.1 起，`sources` 按以下顺序记录启动器构建输入。依次为 `tools/build-desktop.ps1`、`public/art/pugua.png` 和 `desktop` 内的 `Launcher.cs`、`TrayHost.cs`、`ConsoleWindow.cs`、`RoomRelay.cs`、`LocalReset.cs`、`app.manifest`。文本统一使用 LF，图标按原始字节计算。将各文件的 SHA-256 小写十六进制值用单个 LF 连接，末尾不加换行，再计算一次 SHA-256。另行核对包内 `room-bridge` 与构建输出一致。
+从 V4.8.2 起，`sources` 按以下顺序记录启动器构建输入。依次为 `tools/build-desktop.ps1`、`public/art/pugua.png` 和 `desktop` 内的 `Launcher.cs`、`TrayHost.cs`、`ConsoleWindow.cs`、`RoomRelay.cs`、`LocalReset.cs`、`Resources.cs`、`app.manifest`。文本统一使用 LF，图标按原始字节计算。将各文件的 SHA-256 小写十六进制值用单个 LF 连接，末尾不加换行，再计算一次 SHA-256。另行核对包内 `room-bridge` 与构建输出一致。

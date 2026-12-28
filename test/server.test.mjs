@@ -120,6 +120,10 @@ test('only authenticated control can restore; current config is backed up and st
   const cookie='hoshiView='+new URL(link).searchParams.get('key');
   assert.equal((await request('/api/backups',undefined,{cookie})).code,403);
   assert.equal((await request('/api/outputs',undefined,{cookie})).code,403);
+  assert.equal((await request('/api/resources',undefined,{cookie})).code,403);
+  const usage=await request('/api/resources');
+  assert.equal(usage.code,200);
+  assert.ok(usage.value.serviceBytes>0&&usage.value.totalBytes>=usage.value.freeBytes);
   const restored=(await request('/api/backups/restore',{id,version:next.version})).value;
   assert.equal(restored.config.title,'场景A');assert.equal(restored.config.performanceMode,'quality');
   const before=(await request('/api/backups')).value.items.find(row=>row.kind==='restore');

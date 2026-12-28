@@ -1,5 +1,6 @@
 // Small, consistent line icons. All paths are local and use the current theme.
 const shapes={
+  gauge:'<path d="M3.5 19a10 10 0 1 1 17 0zM5.6 9.1l1.5 1M12 5.7v1.8M18.4 9.1l-1.5 1"/><path d="m12 14 3.3-4.2"/><circle cx="12" cy="14" r="1.1"/>',
   paste:'<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1" fill="var(--input,white)"/><path d="M9 12h6M9 16h4"/>',
   logbook:'<path d="M3 11a9 9 0 1 1 2.4 7M3 5v6h6M12 7v5l3 2"/>',
   keymap:'<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/>',

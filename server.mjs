@@ -10,6 +10,7 @@ import {Connector} from './lib/connector.mjs';
 import {DeviceHub,chatBatch} from './lib/device.mjs';
 import {InteractionBoard,fileId,maxVideoBytes} from './public/widgets.mjs';
 import {Outputs} from './lib/output-status.mjs';
+import {resourceUsage} from './lib/resource-usage.mjs';
 import {EventRules,SessionStats} from './lib/live-session.mjs';
 import {openStudio,switchScene} from './public/scenes.mjs';
 import {PlateCounter} from './public/plates.mjs';
@@ -581,6 +582,10 @@ async function route(req,res){
     dispatch(res,frame('snapshot',state));return;
   }
   if(!admin)throw fail('此链接仅可预览',403);
+  if(!post&&p==='/api/resources'){
+    if(!local)throw fail('仅在本机控制台显示资源占用',403);
+    return json(res,resourceUsage());
+  }
   if(!post&&p==='/api/outputs')return json(res,outputs.report(config,version));
   if(!post&&p==='/api/session'){
     if(!stats.ended)stats.merged=bili.merged;

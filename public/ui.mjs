@@ -13,6 +13,23 @@ export const LIVE_VERSION='4.3';
 export const LIVE_RELEASES_URL='https://github.com/Porgont/PuguaLive/releases/latest';
 export const LIVE_DOWNLOAD_URL='https://github.com/Porgont/PuguaLive/releases/download/v4.3/PuguaLive-4.3.zip';
 export const tabs={design:['layout','场景编辑'],danmu:['chat','弹幕连接'],music:['note','音乐同步'],media:['images','素材管理']};
+export const performanceNames={quality:'画质优先',balanced:'均衡',low:'低占用'};
+function performancePicker(){
+  const hints={
+    quality:'完整动效，GIF 和频谱目标 60 帧/秒',
+    balanced:'保留动效，GIF 和频谱目标 30 帧/秒',
+    low:'精简动效，GIF 和频谱目标 15 帧/秒'
+  };
+  return `<details class="performance-picker">
+    <summary>${icon('gauge',22)}<span><small>性能模式</small><strong id="performanceName"></strong></span>${chevron()}</summary>
+    <div class="performance-menu" role="group" aria-label="性能模式">
+      ${Object.entries(performanceNames).map(([mode,name])=>`<button type="button" ${value('performanceMode',mode)}>
+        <span><strong>${name}</strong><small>${hints[mode]}</small></span>${icon('check',19)}
+      </button>`).join('')}
+      <p>所有场景同步切换，弹幕、声音和输出尺寸不变</p>
+    </div>
+  </details>`;
+}
 function layoutThumb(name){
   const blocks=name==='game'?[[5,5,46,3],[5,11,46,21],[5,35,26,5],[33,35,18,5],[54,5,17,16],[54,23,17,7],[54,32,17,8]]:
     name==='sing'?[[5,8,15,15],[23,8,29,32],[5,25,15,15],[55,5,16,3],[55,12,16,3],[55,17,16,22]]:
@@ -30,7 +47,7 @@ function layoutSection(c){
    ${c.canvas==='custom'?row(number('customW','外框宽度 (px)',c,320,7680),number('customH','外框高度 (px)',c,320,7680)):`<div class="field">${label('输出分辨率',`<small class="dim mono">${g.w} × ${g.h}</small>`)}
    ${segments('height',[720,1080,1440,2160].map(v=>[v,v+'p']),c.height,false,'density')}</div>`}
    <div class="field performance-setting">${label('性能模式',btn('openSnapshots','logbook','场景备份','linklike'))}
-    ${segments('performanceMode',[['quality','画质优先'],['balanced','均衡'],['low','低占用']],c.performanceMode,false,'performance-options')}
+    ${segments('performanceMode',Object.entries(performanceNames),c.performanceMode,false,'performance-options')}
     <p class="note">${c.performanceMode==='low'?'减少模糊与入场动效，降低 GIF 和频谱刷新率。保留弹幕、声音和输出尺寸。':c.performanceMode==='quality'?'保留场景特效，提高 GIF 和频谱刷新上限，适合有性能余量的电脑。':'默认推荐，兼顾画面与直播性能。适用于所有场景和浏览器源。'}</p></div>
    ${canvasAppearance(c)}
    ${line}
@@ -301,7 +318,8 @@ export function shell(conn) {
     <div class="saved" id="saved" role="status">${icon(conn.draft?'check':'cloud',18)}<span>同步中</span></div>
     <span class="bar-sep"></span><button type="button" class="tool lang-toggle" title="Switch to English" aria-label="Switch to English" lang="en">EN</button>${tool('theme','moon','切换深浅外观') }${tool('help','help','OBS/B站直播姬 接入指南')}
     ${conn.draft?`<div class="copy-group"><a class="btn primary" href="${LIVE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" title="下载本地版（GitHub Releases 直链）" aria-label="下载本地版（GitHub Releases 直链）" style="text-decoration:none">${icon('monitor',17)}<span>下载本地版</span></a><button type="button" data-act="more" class="drop" title="导入与导出" aria-label="导入与导出">${chevron()}</button></div>`:
-    `<button type="button" data-act="outputs" data-tab="custom" class="btn secondary split-output" aria-haspopup="dialog" title="单独输出弹幕、提醒、歌词等组件">${icon('layers',17)}<span>分离输出</span></button>
+    `${performancePicker()}
+     <button type="button" data-act="outputs" data-tab="custom" class="btn secondary split-output" aria-haspopup="dialog" title="单独输出弹幕、提醒、歌词等组件">${icon('layers',17)}<span>分离输出</span></button>
      <div class="copy-group"><button type="button" data-act="copy" aria-label="复制 OBS/B站直播姬 链接" title="复制 OBS/B站直播姬 链接" class="btn primary">${icon('copy',17)}<span>复制<span class="obs-name"> OBS/B站直播姬 </span> 链接</span></button></div>`}
    </div></div></header>
   <div class="mobile-view-tabs" role="tablist" aria-label="移动端视图切换">
@@ -357,7 +375,7 @@ export function shell(conn) {
     <div id="controls"></div>
    </aside>
   </main>
-  <div class="live-status-bar" id="liveStatusBar" role="status" aria-live="polite">
+  <div class="live-status-bar" id="liveStatusBar" role="status" aria-live="polite" aria-atomic="false">
     <span class="sb-item" id="sbConn"><i></i><b>未连接</b></span>
     <span class="sb-sep"></span>
     <span class="sb-item" id="sbCount">新弹幕 0 条</span>
@@ -365,6 +383,16 @@ export function shell(conn) {
     <span class="sb-sep"></span>
     <button type="button" class="sb-item sb-demo" id="sbDemo" data-act="toggleDemo" title="点击切换示例画面（开播前建议关闭）"><i></i><b>示例画面已开启</b></button>
     <span class="sb-item sb-canvas mono" id="sbCanvas"></span>
+    ${conn.local&&!conn.draft&&!conn.publicMode?`<div id="resourceMeter" class="resource-meter mono" aria-live="off">
+      <span class="sb-item" id="appUsage">
+        <strong id="appScope">后台服务</strong>
+        <span>CPU <b id="appCpu">—</b></span><span><span>内存</span> <b id="appMemory">—</b></span>
+      </span>
+      <span class="sb-item" id="systemUsage" title="整台电脑的 CPU 和物理内存使用率">
+        <strong>整机</strong>
+        <span>CPU <b id="systemCpu">—</b></span><span><span>内存</span> <b id="systemMemory">—</b></span>
+      </span>
+    </div>`:''}
     <span class="sb-item sb-right" id="sbPreview">预览运行中</span>
   </div>`;
 }
