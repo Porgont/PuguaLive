@@ -625,8 +625,8 @@ export class Stage {
     if(this.extras.items.some(e=>['pomodoro','video','vinyl'].includes(e.v.kind)))return true;
     for(const p of this.players.values()){
       if(p.clockDisplay||p.timerDisplay||p.countdowns?.length||p.songTitles?.some(([,v])=>v.hidePaused)||
-        p.hasMusic||p.hasGallery||p.feed.node||p.effects.track||
-        (p.hasChat&&(this.example||this.c.expire))||(this.c.scene==='away'&&this.c.breakUntil&&this.get('.countdown')))return true;
+        p.hasMusic||p.hasGallery||p.messageTick||p.effects.track||
+        (this.c.scene==='away'&&this.c.breakUntil&&this.get('.countdown')))return true;
     }
     return false;
   }
@@ -652,16 +652,21 @@ export class Stage {
     if(this.suspended||event==='bili'&&!changedMode)return;
     this.extras.receive(event,value);
     if(!['messages','snapshot','bili','music'].includes(event))return;
+    let reschedule=false;
     for(const player of this.players.values()){
       if((event==='messages'||event==='snapshot')&&player.effects.track)
         player.effects.receive(this.state.messages||[],event==='snapshot');
       if((event==='messages'||event==='snapshot')&&player.feed.node)
         player.feed.receive(this.state.messages||[],event==='snapshot');
-      if(['messages','snapshot','bili'].includes(event)&&(player.hasChat||player.feed.node))
+      if(['messages','snapshot','bili'].includes(event)&&(player.chatPanel||player.feed.node)){
+        const active=player.messageTick;
         player.renderMessages();
+        if(active!==player.messageTick)reschedule=true;
+      }
       if(['music','snapshot'].includes(event)&&player.hasMusic)
         player.renderMusic();
     }
+    if(reschedule)this.syncTicker();
   }
   destroy(){
     for(const player of this.players.values()){player.effects.destroy();player.feed.destroy()}
@@ -675,7 +680,8 @@ export class Stage {
 class WidgetPlayback{
   constructor(stage,kind){
     this.stage=stage;this.kind=kind;
-    this.feed=new CardFeed(stage.sound.audio);
+    this.feed=new CardFeed(stage.sound.audio,()=>stage.now());
+    this.feed.onPreview=()=>stage.syncTicker();
     this.feed.soundOwner=stage.sound;
     this.feed.receive(stage.state.messages||[],true);
     this.effects=new LiveEffects(stage.sound.audio);
@@ -700,7 +706,8 @@ class WidgetPlayback{
     this.songTitles=this.kind?[]:Array.from(el.querySelectorAll('.layer-songtitle'),item=>[item,c.layers[item.dataset.widget]]);
     this.clockDisplay=this.get('.show-clock:not(.show-timer) b');
     this.timerDisplay=this.get('.show-timer b');
-    this.hasChat=!!(this.visible('chat')&&this.get('.chat .messages'));
+    this.chatPanel=this.visible('chat')&&this.get('.stream-messages');
+    this.nextChat=Infinity;
     this.hasMusic=!!((c.music&&this.visible('music'))||(c.lyrics&&this.visible('lyrics'))||this.songTitles.length);
     this.hasGallery=!!(this.visible('gallery')&&this.get('.slides'));
     styleClock(this.clockDisplay,c.clockFace,g,c.effects,c.widgetFX.clock?.typeGlow);
@@ -722,16 +729,20 @@ class WidgetPlayback{
       {transform:'translateX(-'+travel+'px)',offset:.84},{transform:'translateX(-'+travel+'px)',offset:1}],
       {duration:clamp(travel/this.g.u*13,4200,18000)/speed,easing:'linear',direction:'alternate',iterations:Infinity});
   }
-  // Scope every query to the currently rendered instance.
+  // A static chat or card source needs no periodic work until its next event.
+  get messageTick(){return this.nextChat<Infinity||this.feed.nextDraw<Infinity||this.feed.countdowns.size>0}
   renderMessages(){
-    const examples=this.examples;
-    this.feed.draw(this.state.messages||[],this.now(),this.example&&(!this.state.bili||this.state.bili.mode==='idle'),examples);
-    if(!this.visible('chat'))return;
-    const panel=this.get('.stream-messages');if(!panel)return;
-    const c=this.c,now=this.now();
+    const now=this.now(),example=this.example&&(!this.state.bili||this.state.bili.mode==='idle');
+    if(this.feed.node)this.feed.draw(this.state.messages||[],now,example,this.examples);
+    if(this.chatPanel)this.renderChat(now,example);
+  }
+  renderChat(now,example){
+    const c=this.c,panel=this.chatPanel,examples=this.examples;
+    this.nextChat=Infinity;
     let rows=(this.state.messages||[]).filter(r=>(!c.expire||now-r.ts<c.expire*1000)&&(c.showGift||!['gift','guard','follow'].includes(r.type)));
-    if(this.example&&(!this.state.bili||this.state.bili.mode==='idle')){
-      const n=Math.floor((Date.now()-this.rowTime)/7200);
+    if(example&&rows.length<c.maxLines){
+      const elapsed=Date.now()-this.rowTime,n=Math.floor(elapsed/7200);
+      this.nextChat=now+(n+1)*7200-elapsed;
       const demo=Array.from({length:5},(_,j)=>{
         const i=(j+n)%examples.length, [user,text,style,profile]=examples[i];
         return {id:'ex'+i,user,text,style,profile};
@@ -739,6 +750,7 @@ class WidgetPlayback{
       rows=[...demo,...rows];
     }
     rows=rows.slice(-c.maxLines);
+    if(c.expire)for(const row of rows)if(row.ts!=null)this.nextChat=Math.min(this.nextChat,+row.ts+c.expire*1000);
     const topFirst=c.chatOrder==='top';
     if(topFirst)rows=[...rows].reverse();
     const key=(topFirst?'T|':'B|')+rows.map(r=>r.id+':'+(r.revision||0)).join();
@@ -977,8 +989,11 @@ class WidgetPlayback{
       }
       const left=this.get('.countdown');
       if(left)left.textContent=fmt(Math.ceil(Math.max(0,this.c.breakUntil-now)/1000));
-      if(this.example||this.c.expire||this.feed.node)this.renderMessages();
-      this.feed.tick(now);
+      if(this.messageTick){
+        if(now>=this.nextChat)this.renderChat(now,this.example&&(!this.state.bili||this.state.bili.mode==='idle'));
+        this.feed.tick(now);
+        if(!this.messageTick)this.stage.syncTicker();
+      }
       if(this.visible('gallery'))this.slide();
     }
     const activeTrack=this.track&&(this.track.source==='example'||isPlayingTrack(this.track,now));
@@ -986,10 +1001,50 @@ class WidgetPlayback{
   }
 }
 
+// Decode once per local browser source. The rest of the renderer still consumes
+// a complete 32-row window, including the same IDs on correction and reconnect.
+export function mergeChatWindow(rows,version,packet){
+  if(Array.isArray(packet))return packet;
+  if(Array.isArray(packet.rows))return packet.rows;
+  if(packet.seq!==version+1)return null;
+  let next;
+  if(packet.append)next=rows.concat(packet.append).slice(-32);
+  else{
+    const changes=new Map(packet.changes.map(row=>[row.id,row]));
+    next=rows.filter(row=>!packet.removed.includes(row.id)).map(row=>{
+      const update=changes.get(row.id);
+      if(update)changes.delete(row.id);
+      return update||row;
+    });
+    if(changes.size)return null;
+  }
+  return next.length===packet.count?next:null;
+}
 export function listen(role,onEvent,onStatus,params={}){
-  const sse=new EventSource('./api/events?'+new URLSearchParams({role,...params}));
-  for(const k of ['snapshot','config','bili','music','messages','clock','device','ranking','spectrum','notice'])sse.addEventListener(k,e=>onEvent(k,JSON.parse(e.data)));
-  sse.onopen=()=>onStatus?.(true);
-  sse.onerror=()=>onStatus?.(false);
-  return sse;
+  let current,rows=[],version=0;
+  function connect(incremental){
+    const options=new URLSearchParams({role,...params});
+    if(incremental)options.set('chat','delta');
+    const sse=current=new EventSource('./api/events?'+options);
+    for(const k of ['snapshot','config','bili','music','messages','clock','device','ranking','spectrum','notice']){
+      sse.addEventListener(k,e=>{
+        if(sse!==current)return;
+        let data=JSON.parse(e.data);
+        if(k==='snapshot'){rows=data.messages||[];version=data.chatVersion||0}
+        if(k==='messages'){
+          const next=mergeChatWindow(rows,version,data);
+          if(!next){
+            // Lost the base. Reopen once with the legacy full-snapshot protocol.
+            sse.close();onStatus?.(false);connect(false);return;
+          }
+          version=data.seq||0;rows=next;data=rows;
+        }
+        onEvent(k,data);
+      });
+    }
+    sse.onopen=()=>{if(current===sse)onStatus?.(true)};
+    sse.onerror=()=>{if(current===sse)onStatus?.(false)};
+  }
+  connect(true);
+  return {get readyState(){return current.readyState},close(){current.close()}};
 }

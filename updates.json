@@ -1,5 +1,23 @@
 [
   {
+    "version": "4.8.1",
+    "date": "2026-12-28",
+    "title": "蒲瓜牌直播工具 V4.8.1 · 弹幕补收与多路输出优化",
+    "notes": [
+      "弹幕密集时，内置直播间会分批加快补收。「弹幕连接 → 接收质量」可查看排队数、最近一批的等待时间和本机跳过数。",
+      "多个 OBS 浏览器源只同步新增弹幕和昵称、头像等变化，断线后自动补齐当前列表。减少空闲卡片、聊天列表和多场景编辑的重复计算。",
+      "修复分离聊天源刷新延迟、旧弹幕偶尔重播、断开前最后一批消息漏计，以及同房间重新开播时统计未重置的问题。",
+      "修复删除组件后输出监控异常。导入带自定义提示音的新备份时，缺少音频会提前提示并保留当前配置。"
+    ],
+    "en": [
+      "Pugua Live V4.8.1 · Faster chat catch-up and leaner multi-source output",
+      "Adaptive local batches and queue metrics show pending messages, last batch wait and local skips.",
+      "Incremental chat updates, full snapshots on reconnect, and less idle rendering and repeated scene processing.",
+      "Fixed split chat refresh, message replay, final-batch accounting and session resets in the same room.",
+      "Fixed output monitoring after widget deletion and protected imports when a declared chime is missing."
+    ]
+  },
+  {
     "version": "4.8",
     "date": "2026-12-28",
     "title": "蒲瓜牌直播工具 V4.8 · 场景备份、自动重连与性能模式",

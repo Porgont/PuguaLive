@@ -12,11 +12,13 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       const r=await fetch('http://127.0.0.1:'+active.port+'/api/relay',{
         method:'POST',headers:{'Content-Type':'application/json','X-Hoshi-Bridge':active.secret},
         credentials:'omit',redirect:'error',signal:AbortSignal.timeout(10000),
-        body:JSON.stringify({room,messages:message.rows,bridgeVersion:2,chatReady:message.chatReady===true})
+        body:JSON.stringify({room,messages:message.rows,bridgeVersion:2,chatReady:message.chatReady===true,
+          queue:{pending:message.pending,delay:message.delay,skipped:message.skipped}})
       });
       const data=await r.json();
-      result=r.ok?{ok:true,note:data.note||'已连接，等待直播间新消息。',accepted:data.accepted??message.rows.length}:
-        {ok:false,stop:r.status===403,retry:r.status===429||r.status>=500,note:data.error||'转发失败，请检查控制台。'};
+      result=r.ok?{ok:true,maxBatch:data.maxBatch===96?96:32,note:data.note||'已连接，等待直播间新消息。',accepted:data.accepted??message.rows.length}:
+        {ok:false,stop:r.status===403,reduce:r.status===413&&message.rows.length>1,
+          retry:r.status===429||r.status>=500||r.status===413&&message.rows.length>1,note:data.error||'转发失败，请检查控制台。'};
     }catch{
       result={ok:false,retry:true,note:'未连接到本地版。请确认本地版正在运行，转发码来自当前控制台。正在重试。'};
     }

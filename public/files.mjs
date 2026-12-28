@@ -1,6 +1,6 @@
 import {fileId,maxVideoBytes} from './widgets.mjs';
 import {openStudio} from './scenes.mjs';
-import {normalize,geometry,resolution,isHidden,sceneSnapshot} from './core.mjs';
+import {normalize,geometry,resolution,isHidden,sceneSnapshot,audioId} from './core.mjs';
 import {mediaURL} from './stage.mjs';
 const fileURL=file=>new Promise((yes,no)=>{const r=new FileReader();r.onload=()=>yes(r.result);r.onerror=no;r.readAsDataURL(file)});
 export async function upload(blob,api,onDimensions){
@@ -53,7 +53,7 @@ export async function decodeFile(file){
 export function audioRefs(config){
   const result=new Set(),scenes=[config,...Object.values(config.sceneLayouts||{}),...(config.sceneBook||[]).map(e=>e.config)];
   const add=owner=>{
-    for(const o of Object.values(owner?.cardOptions||{}))if(/^[a-f0-9]{32}\.(mp3|wav|ogg|webm)$/.test(o?.chimeFile))result.add(o.chimeFile);
+    for(const o of Object.values(owner?.cardOptions||{}))if(audioId.test(o?.chimeFile))result.add(o.chimeFile);
   };
   for(const scene of scenes){
     add(scene);
@@ -80,9 +80,9 @@ export function mediaRefs(config){
   }
   return [...new Set([...files,...ids].filter(x=>fileId.test(x)))];
 }
-function requireMedia(path){
+function requireMedia(path,audio=false){
   if(globalThis.__puguaResources&&path.startsWith('/media/')&&!globalThis.__puguaResources[path]){
-    const missing=/\.(?:webm|mp4)$/.test(path)?'视频':'原图';
+    const missing=audio?'音频':/\.(?:webm|mp4)$/.test(path)?'视频':'原图';
     throw Error('草稿中的'+missing+'已丢失，请重新上传或恢复完整的 JSON 备份。');
   }
   return mediaURL(path);
@@ -94,7 +94,7 @@ export async function backup(c,name=''){
   const sounds=audioRefs(c);
   if(sounds.length)data.audio=sounds;
   for(const id of new Set([...mediaRefs(c),...sounds])){
-    const r=await fetch(requireMedia('/media/'+id));
+    const r=await fetch(requireMedia('/media/'+id,sounds.includes(id)));
     if(!r.ok)throw Error('有素材已不存在，请重新上传后导出');
     const file=await r.blob();bytes+=file.size;
     if(bytes>150*1024*1024)throw Error(globalThis.__puguaResources?'素材合计大于 150 MB，请减少素材再导出。':'素材合计大于 150 MB，请直接备份项目 data 目录');
@@ -112,14 +112,22 @@ export async function restore(file,api,confirmAction,setConfig){
   try{data=JSON.parse(await file.text())}catch{throw Error('无法解析 JSON 文件')}
   if(data.app!=='HoshiLive'||data.version!==1||!data.config)throw Error('请选择蒲瓜牌直播工具的配置文件');
   const next=openStudio(data.config);
-  confirmAction('导入配置','将切换到备份的布局、文案和素材。导入后可以撤销。','确认导入',async()=>{
-    await restoreMedia(next,data.media,api);
+  return confirmAction('导入配置','将切换到备份的布局、文案和素材。导入后可以撤销。','确认导入',async()=>{
+    await restoreMedia(next,data.media,api,data.audio);
     setConfig(next);
   });
 }
-async function restoreMedia(next,media,api){
-    // Backups created before 4.8 did not embed chimes. Preserve their existing local references.
-    for(const id of audioRefs(next)){
+async function restoreMedia(next,media,api,audio){
+    const sounds=audioRefs(next);
+    // Only older backups without a manifest may rely on existing local chimes.
+    // Check the entire manifest before uploading anything or applying the project.
+    if(audio!==undefined){
+      if(!Array.isArray(audio)||audio.some(id=>typeof id!=='string'||!audioId.test(id)||typeof media?.[id]!=='string'))
+        throw Error('备份中的音频文件不完整，请重新导出备份。');
+      const listed=new Set(audio);
+      if(sounds.some(id=>!listed.has(id)))throw Error('备份中的音频清单不完整，请重新导出备份。');
+    }
+    for(const id of sounds){
       const encoded=media?.[id];
       if(encoded===undefined)continue;
       if(typeof encoded!=='string'||!/^data:(?:audio\/(?:mpeg|mp3|wav|ogg|webm)|video\/webm);base64,/.test(encoded))throw Error('备份中的音频格式不正确');
@@ -157,12 +165,12 @@ export function parseSceneFile(text){
   }
   if(!data.config||typeof data.config!=='object'||!Object.hasOwn(data.config,'scene')||!Object.hasOwn(data.config,'canvas'))
     throw Error('未找到完整的场景配置。');
-  return {name:typeof data.name==='string'?data.name:'',config:sceneSnapshot(data.config),media:data.media};
+  return {name:typeof data.name==='string'?data.name:'',config:sceneSnapshot(data.config),media:data.media,audio:data.audio};
 }
 export async function importScene(file){
   if(file.size>210*1024*1024)throw Error('配置文件过大');
-  const {name,config,media}=parseSceneFile((await file.text()).replaceAll('\r\n','\n'));
-  return {config,name:name||file.name.replace(/\.[^.]+$/,''),install:api=>restoreMedia(config,media,api)};
+  const {name,config,media,audio}=parseSceneFile((await file.text()).replaceAll('\r\n','\n'));
+  return {config,name:name||file.name.replace(/\.[^.]+$/,''),install:api=>restoreMedia(config,media,api,audio)};
 }
 
 // Produce a self-contained, network-free HTML scene using the same renderer as live output.

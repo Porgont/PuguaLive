@@ -1,6 +1,6 @@
 import {stageColor,cardBodyBold,textLines,esc,clamp,chatProfile,chatEmotes,cardNames,eventNames,cardFonts,skins,widgetBlur} from './core.mjs';
 import {projectionCSS,alphaShadow,typeGlowCSS,glowAndShadow,shadowSamples} from './shadows.mjs';
-import {plateAt,plateSource,plateGeometry,platePosition,plateSize,giftCombo,comboWindow} from './plates.mjs';
+import {plateAt,plateSource,plateGeometry,platePosition,plateSize,giftCombo,comboWindow,sceneMediaURL} from './plates.mjs';
 import {icon} from './icons.mjs';
 
 // Keep the original plain text for speech, moderation and event identity.
@@ -216,7 +216,7 @@ function eventChime(owner,sound,volume,manual,chimeFile=''){
   owner.lastTone=now;
   if(sound==='custom'&&chimeFile&&globalThis.Audio){
     try{
-      const clip=new Audio('./media/'+chimeFile);
+      const clip=new Audio(sceneMediaURL('/media/'+chimeFile));
       clip.volume=Math.min(1,Math.max(0,volume/100));
       clip.play().catch(()=>{});
     }catch{}
@@ -379,11 +379,13 @@ export class LiveEffects {
 // Unified interactive cards: displays any subset of message, gift, guard, sc and follow
 // with per-type appearance, duration, motion, sound, gift combo merging and SC pinning.
 export class CardFeed {
-  constructor(audio=false){
+  constructor(audio=false,now=Date.now){
     this.audio=audio;this.ids=new Set();this.manual=[];this.manualSeq=0;this.lastTone=-Infinity;this.previewStep=-1;
+    this.now=now;this.nextDraw=Infinity;this.countdowns=new Set();
   }
   mount(node,c,g){
     this.sizes?.disconnect();
+    this.nextDraw=Infinity;this.countdowns.clear();this.list=this.stage=null;
     this.node=node;if(!node)return;
     this.list=document.createElement('div');this.list.className='event-cards';node.append(this.list);
     const cardH=c.cardHeight||98;
@@ -414,7 +416,13 @@ export class CardFeed {
     };
     rows.forEach((row,i)=>{if(row.dataset.event!=='sc')retire(i)});
     for(const i of keep)if(i!==0)retire(i);
-    rows.forEach((row,i)=>row.toggleAttribute('data-shelved',!keep.has(i)));
+    rows.forEach((row,i)=>{
+      const hidden=!keep.has(i);
+      if(row.hasAttribute('data-shelved')===hidden)return;
+      row.toggleAttribute('data-shelved',hidden);
+      if(hidden)this.stopTimers(row);
+      else this.startTimers(row,this.now());
+    });
     // A tall single message may grow past the widget. Keep it on the canvas
     // even when the widget sits on the bottom edge of the game layout.
     const scale=stageH&&total>stageH?stageH/total:1;
@@ -440,7 +448,7 @@ export class CardFeed {
     if(!this.node||!Object.hasOwn(trialRows,type))return;
     const c=this.c,opt=c.cardOptions?.[type];
     if(!opt?.on)return;
-    const now=Date.now(),id='manual-'+(++this.manualSeq);
+    const now=this.now(),id='manual-'+(++this.manualSeq);
     const row={...trialEvent(type,rank,c.language),id,manual:true,ts:now,platePosition:++this.previewStep};
     const key=giftCombo(row,true);
     const old=key&&this.manual.find(m=>m.combo===key&&now-m.ts<comboWindow);
@@ -452,13 +460,16 @@ export class CardFeed {
       this.manual.push({...row,combo:key,count:row.count||1,revision:0,expires:now+(opt.seconds||6)*1000});
     }
     eventChime(this.soundOwner||this,opt.sound,c.cardVolume,true,opt.chimeFile);
-    this.draw(this.lastRows||[],now,false,[]);
+    this.draw(this.lastRows||[],now,this.example,this.examples);
+    this.onPreview?.();
   }
   draw(rows,now,example,examples){
     if(!this.node)return;
-    this.lastRows=rows;
+    this.lastRows=rows;this.example=example;this.examples=examples;
     const c=this.c,opts=c.cardOptions;
+    this.nextDraw=Infinity;
     this.manual=this.manual.filter(m=>now<m.expires);
+    for(const m of this.manual)this.nextDraw=Math.min(this.nextDraw,m.expires);
     const combined=[];
     for(const r of rows){
       if(!r.id)continue;
@@ -468,6 +479,8 @@ export class CardFeed {
       if(type==='sc'&&c.cardMinPrice>0&&(Number(r.price)||0)<c.cardMinPrice)continue;
       const ms=opt.seconds*1000;
       if(ms&&r.ts&&now-r.ts>=ms)continue;
+      // A single gift expiring can change a combo count or drop it below the minimum.
+      if(ms&&r.ts)this.nextDraw=Math.min(this.nextDraw,+r.ts+ms);
       const key=giftCombo(r,false);
       const prev=key&&combined.find(x=>x.combo===key&&r.ts&&x.ts&&Math.abs(r.ts-x.ts)<comboWindow);
       if(prev){
@@ -490,6 +503,7 @@ export class CardFeed {
       const offset=Math.floor(now/4200);
       const kinds=Object.keys(cardNames).filter(type=>opts[type]?.on);
       if(kinds.length){
+        this.nextDraw=Math.min(this.nextDraw,(offset+1)*4200);
         const previewLimit=clamp(Math.floor((this.node.clientHeight/c.cardUnit+c.cardGap)/(c.cardHeight+c.cardGap)),1,this.limit);
         for(let i=offset-previewLimit+1;i<=offset;i++){
           const type=kinds[((i%kinds.length)+kinds.length)%kinds.length];
@@ -506,13 +520,17 @@ export class CardFeed {
       const sc=items.splice(scIndex,1)[0];
       items.unshift(sc);
     }
+    this.render(items,now);
+  }
+  render(items,now){
+    const c=this.c,opts=c.cardOptions;
     let key='';
     for(const r of items)key+=r.id+':'+(r.revision||0)+':'+(r.count||1)+'|';
     if(this.key===key)return;
     this.key=key;
     const current=new Map([...this.list.children].map(node=>[node.dataset.id,node]));
     const keep=new Set(items.map(r=>String(r.id)));
-    for(const [id,node] of current)if(!keep.has(id)){this.sizes.unobserve(node);node.remove()}
+    for(const [id,node] of current)if(!keep.has(id)){this.stopTimers(node);this.sizes.unobserve(node);node.remove()}
     const minimal=c.performanceMode==='low'||matchMedia('(prefers-reduced-motion: reduce)').matches;
     let cursor=this.list.firstElementChild;
     let inserted=false;
@@ -528,42 +546,58 @@ export class CardFeed {
       const el=createEventCard(c,row,!!row.manual,row.count||1,row.platePosition);
       if(row.sample)el.dataset.sample='';
       el.chatRevision=rev;
-      if(previous){this.sizes.unobserve(previous);previous.replaceWith(el);if(previous===cursor)cursor=el.nextElementSibling}
+      if(previous){this.stopTimers(previous);this.sizes.unobserve(previous);previous.replaceWith(el);if(previous===cursor)cursor=el.nextElementSibling}
       else this.list.insertBefore(el,cursor);
       this.sizes.observe(el,{box:'border-box'});
       inserted=true;
       const motionKind=opt?.motion||'slide';
       if(!previous&&!minimal&&motionKind!=='none'){
         const transform=motionKind==='pop'?'scale(.82)':motionKind==='slide'?'translateX(-12%)':'none';
-        el.animate([{transform,opacity:0},{transform:'none',opacity:1}],{duration:300,easing:'cubic-bezier(.18,.82,.25,1.16)'});
+        el.cardMotion=el.animate([{transform,opacity:0},{transform:'none',opacity:1}],{duration:300,easing:'cubic-bezier(.18,.82,.25,1.16)'});
       }
       if(previous&&row.type==='gift'&&!minimal&&c.cardStyles.gift.showValue){
-        el.querySelector('strong')?.animate([{transform:'scale(1.27)'},{transform:'none'}],{duration:270});
+        el.cardMotion=el.querySelector('strong')?.animate([{transform:'scale(1.27)'},{transform:'none'}],{duration:270});
       }
       const left=ms?clamp(ms-(now-(row.ts||now)),0,ms):0;
       const bar=el.querySelector('.ev-progress'),seconds=el.querySelector('.ev-seconds');
       if(ms&&left>0){
-        bar.animate([{transform:`scaleX(${left/ms})`},{transform:'scaleX(0)'}],{duration:left,fill:'forwards'});
-        if(seconds){seconds.dataset.expires=now+left;seconds.textContent=Math.ceil(left/1000)+'s'}
+        el.cardMs=ms;el.cardEnd=now+left;
+        if(!bar.hidden)el.cardBar=bar;
+        if(seconds&&!seconds.hidden){el.cardSeconds=seconds;seconds.dataset.expires=el.cardEnd}
+        this.startTimers(el,now);
       }else{bar.hidden=true;if(seconds)seconds.hidden=true}
     }
     // Removing an expired card alone won't resize its siblings or the fixed box.
     if(!inserted)this.fitStack();
   }
+  stopTimers(el){
+    el.cardMotion?.cancel();el.progressMotion?.cancel();this.countdowns.delete(el);
+  }
+  // Restore a shelved card at the current service time, without replaying its entrance.
+  startTimers(el,now){
+    if(!el.cardEnd)return;
+    const left=clamp(el.cardEnd-now,0,el.cardMs);
+    if(el.cardBar)el.progressMotion=el.cardBar.animate([{transform:`scaleX(${left/el.cardMs})`},{transform:'scaleX(0)'}],{duration:left,fill:'forwards'});
+    if(el.cardSeconds){
+      el.cardSeconds.textContent=Math.ceil(left/1000)+'s';
+      this.countdowns.add(el);
+    }
+  }
   tick(now){
     if(!this.node)return;
-    let expired=false;
-    for(const el of this.list.querySelectorAll('[data-expires]')){
-      const left=+el.dataset.expires-now;
-      if(left<=0)expired=true;
+    if(now>=this.nextDraw)this.draw(this.lastRows,now,this.example,this.examples);
+    for(const el of this.countdowns){
+      const left=el.cardEnd-now;
+      // A short SC preview can finish before the next sample rotation.
+      if(left<=0&&el.hasAttribute('data-sample')){this.render([],now);this.nextDraw=now;return}
+      if(left<=0)this.countdowns.delete(el);
       const s=Math.max(0,Math.ceil(left/1000))+'s';
-      if(el.textContent!==s)el.textContent=s;
+      if(el.cardSeconds.textContent!==s)el.cardSeconds.textContent=s;
     }
-    if(this.manual.some(m=>now>=m.expires))expired=true;
-    if(expired)this.draw(this.lastRows||[],now,false,[]);
   }
   destroy(){
     this.sizes?.disconnect();this.stage=null;
+    this.nextDraw=Infinity;this.countdowns.clear();this.lastRows=null;
     this.manual=[];this.node=null;this.list=null;this.ctx?.close().catch(()=>{});
   }
 }

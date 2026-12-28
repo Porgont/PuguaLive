@@ -1,5 +1,7 @@
 # src/live 测试与冒烟检查指南
 
+在独立仓库中运行 `node test/e2e/reader-browser.mjs`，可离线检查补收突发流量、列表替换、复用、同源 iframe、超限与重试。需要 Playwright 和 Edge（其他系统使用 Chromium）。可将 `PLAYWRIGHT_MODULE` 设为 Playwright 的 `index.mjs` 绝对路径。设置 `READER_BASE` 指向旧版 reader.js 即可用相同模拟数据对照。测试会拦截全部页面请求。
+
 本目录用于存放 `src/live` 的无依赖冒烟检查与 E2E 测试说明。
 
 ## 1. 运行单元测试

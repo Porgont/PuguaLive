@@ -6,7 +6,7 @@ const text=(zh,english)=>en()?english:zh;
 const number=n=>Number(n||0).toLocaleString();
 const time=stamp=>stamp?new Date(stamp).toLocaleTimeString([], {hour12:false}):'—';
 const metric=([label,value])=>'<div><span>'+esc(label)+'</span><b>'+esc(String(value))+'</b></div>';
-export const qualityPanel=()=>'<details class="source-options" id="qualityPanel"><summary>接收质量</summary><div class="live-metrics" id="qualityValues"></div><p class="note">仅统计本机实际收到的消息。补收先到的消息也计入补收条数，无法推算漏收率。</p></details>';
+export const qualityPanel=()=>'<details class="source-options" id="qualityPanel"><summary>接收质量</summary><div class="live-metrics" id="qualityValues"></div><p class="note">仅统计本机收到的消息，补收先到也计入补收。排队数取最近一次上报，等待时间取最近一批中等待最久的消息。跳过数只统计本机转发队列，无法推算平台漏收率。</p></details>';
 export function qualityValues(s,b){
   const socket=(b.mode==='open'||b.source==='socket')&&['waiting','online'].includes(b.state);
   const state=socket?text('已连接','Connected'):b.retryAt?text('等待重连','Reconnecting'):b.state==='pending'?text('连接中','Connecting'):text('未连接','Disconnected');
@@ -18,7 +18,15 @@ export function qualityValues(s,b){
     [text('额外补收','Added by supplement'),number(s.extra)],
     [text('合并重复消息','Cross-source merges'),number(s.merged)],
     [text('重连尝试','Retry attempts'),number(s.retries)],
-    [text('最后一条消息','Last message'),time(s.last)]
+    [text('最后一条消息','Last message'),time(s.last)],
+    ...(s.queues||[]).flatMap(q=>{
+      const label=q.source==='page'?text('独立页','Guest'):text('补收','Relay');
+      return [
+        [label+text('排队',' queue'),q.pending===null?'—':number(q.pending)],
+        [label+text('等待时间',' wait'),q.pending===null||q.delay==null?'—':number(q.delay)+' ms'],
+        [label+text('队列跳过',' skipped'),number(q.skipped)]
+      ];
+    })
   ].map(metric).join('');
 }
 export function outputSummary(report){

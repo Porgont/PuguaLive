@@ -127,7 +127,8 @@ function createRoomReader(deliver){
       }
     }
     const key='dm:'+id;
-    for(const pending of s.pending)if(pending.key===key)mergeMeta(pending,meta);
+    const row=s.byKey.get(key);
+    if(row)mergeMeta(row,meta);
   };
   function stop(){
     const s=current;if(!s)return;
@@ -142,9 +143,31 @@ function createRoomReader(deliver){
     document.removeEventListener('load',s.frame,true);
     s.faces.clear();
   }
-  function schedule(s,delay=250){
-    if(s!==current||s.timer||s.busy)return;
-    s.timer=setTimeout(()=>{s.timer=null;void flush(s)},delay);
+  // Leave headroom below the local receiver's 300 requests/minute fence.
+  // Idle readers may spend up to four accumulated slots immediately on a burst.
+  function schedule(s){
+    if(s!==current||s.busy||s.queuedFlush)return;
+    const now=Date.now(),dense=s.pending.length>=32,ready=Math.max(s.next,s.retryAt);
+    // Hidden WebViews can throttle short timers heavily. If there is already
+    // a full batch and budget, finish this mutation turn and send immediately.
+    if(dense&&ready<=now){
+      clearTimeout(s.timer);s.timer=null;s.queuedFlush=true;
+      queueMicrotask(()=>{s.queuedFlush=false;if(s.pending.length)void flush(s)});
+      return;
+    }
+    const at=Math.max(ready,now+(dense?0:220));
+    if(s.timer&&s.due<=at)return;
+    clearTimeout(s.timer);s.due=at;
+    s.timer=setTimeout(()=>{s.timer=null;void flush(s)},Math.max(0,at-now));
+  }
+  function track(s,row){
+    if(!s.queued.has(row))s.queued.set(row,Date.now());
+    s.byKey.set(row.key,row);
+  }
+  function take(s,n){
+    const batch=s.pending.splice(0,n);
+    for(const row of batch)if(s.byKey.get(row.key)===row)s.byKey.delete(row.key);
+    return batch;
   }
   function collect(s,nodes,initial=false){
     const additions=[];
@@ -155,7 +178,7 @@ function createRoomReader(deliver){
       const id=[node.dataset.id_str,node.dataset.idStr,node.dataset.danmakuId,node.dataset.msgId]
         .find(v=>v&&v.length<=96&&!/^(?:0+|-1|undefined|null|nan)$/i.test(v)&&!/[\s|]/.test(v));
       const sig=row.user+'\n'+row.text,last=s.seen.get(node);
-      if(last&&id&&last.id===id&&s.pending.includes(last.row)){
+      if(last&&id&&last.id===id&&s.byKey.get(last.row.key)===last.row){
         // The page may fill in names and images in a second render pass.
         const profile=!row.anonymous&&(last.row.profile||row.profile)?{...last.row.profile,...row.profile}:undefined;
         const emotes=row.emotes||last.row.emotes;
@@ -168,8 +191,8 @@ function createRoomReader(deliver){
       if(last&&last.sig===sig&&(!id||!last.id||last.id===id)){
         if(id&&!last.id){
           last.id=id;
-          if(s.pending.includes(last.row)){
-            last.row.key='dm:'+id;
+          if(s.byKey.get(last.row.key)===last.row){
+            s.byKey.delete(last.row.key);last.row.key='dm:'+id;track(s,last.row);
             const cached=s.faces.get(id);
             if(cached&&Date.now()-cached.at<=60000)mergeMeta(last.row,cached);
           }
@@ -187,12 +210,12 @@ function createRoomReader(deliver){
       if(initial&&!s.history)continue;
       additions.push(entry);
     }
-    s.pending.push(...(initial?additions.slice(-10):additions));
+    for(const row of initial?additions.slice(-10):additions){s.pending.push(row);track(s,row)}
     limitPending(s);
     if(s.pending.length&&!initial)schedule(s);
   }
   function limitPending(s){
-    if(s.pending.length>1024)s.skipped+=s.pending.splice(0,s.pending.length-1024).length;
+    if(s.pending.length>1024)s.skipped+=take(s,s.pending.length-1024).length;
   }
   function candidate(s,n){
     const el=n.nodeType===1?n:n.parentElement;
@@ -202,23 +225,52 @@ function createRoomReader(deliver){
     if(n.nodeType===1&&(!row||row===el))for(const item of el.querySelectorAll(rows))s.changed.add(item);
   }
   function watch(s,doc,initial){
-    if(!doc?.body||s.docs.has(doc))return;
-    collect(s,doc.querySelectorAll(rows),initial);
-    const observer=new MutationObserver(records=>{
+    if(!doc?.body)return;
+    const live=s.docs.get(doc);
+    if(live){live.refresh();return}
+    const attributes=['data-uname','data-danmaku','data-username','data-msg-id','data-danmaku-id','data-id_str','data-id-str',
+      'data-is-mystery','data-medal-name','data-medal-level','data-face','data-uface','data-avatar','data-src','data-original','src','alt','title'];
+    let roots=[];
+    const hasList=n=>n.nodeType===1&&(n.matches(list)||n.childElementCount&&n.querySelector(list));
+    const messages=new MutationObserver(records=>{
       if(s!==current)return;
+      let mounted=false;
       for(const record of records){
         if(record.type==='childList'){
-          for(const n of record.addedNodes)candidate(s,n);
+          for(const n of record.addedNodes){
+            candidate(s,n);
+            if(roots[0]===doc.body&&!mounted&&hasList(n))mounted=true;
+          }
         }else candidate(s,record.target);
       }
-      // Read completed rows in this mutation turn, before the virtual list
-      // can recycle the same DOM node for the next burst of messages.
+      // Read the current mutation turn before virtualized rows are recycled.
       if(s.changed.size){collect(s,s.changed);s.changed.clear()}
+      if(mounted)refresh();
     });
-    observer.observe(doc.body,{childList:true,subtree:true,characterData:true,attributes:true,
-      attributeFilter:['data-uname','data-danmaku','data-username','data-msg-id','data-danmaku-id','data-id_str','data-id-str',
-        'data-is-mystery','data-medal-name','data-medal-level','data-face','data-uface','data-avatar','data-src','data-original','src','alt','title']});
-    s.docs.set(doc,observer);
+    // Ancestors only need child-list notifications. Do not watch the player's
+    // animated attributes, timers, gifts or recommendations once chat mounts.
+    const layout=new MutationObserver(records=>{
+      if(s!==current)return;
+      if(roots.some(el=>!el.isConnected)||records.some(record=>[...record.addedNodes].some(hasList)))refresh();
+    });
+    function refresh(){
+      const next=[...doc.querySelectorAll(list)].filter(el=>!el.parentElement?.closest(list));
+      // Unknown layouts and pages with rows outside the known lists retain
+      // the broader reader until the chat container is identifiable.
+      if(!next.length||[...doc.querySelectorAll(rows)].some(el=>!el.closest(list)))next.splice(0,next.length,doc.body);
+      if(next.length===roots.length&&next.every((el,i)=>el===roots[i]))return;
+      const first=roots.length===0;
+      messages.disconnect();layout.disconnect();roots=next;
+      const parents=new Set();
+      for(const root of roots){
+        messages.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:attributes});
+        for(let p=root.parentElement;p;p=p.parentElement)parents.add(p);
+      }
+      for(const parent of parents)layout.observe(parent,{childList:true});
+      collect(s,doc.querySelectorAll(rows),first&&initial);
+    }
+    refresh();
+    s.docs.set(doc,{refresh,disconnect(){messages.disconnect();layout.disconnect()}});
     doc.addEventListener('__pugua_face_data',s.onFace);
     doc.dispatchEvent(new CustomEvent('__pugua_face_ctrl',{detail:true}));
   }
@@ -248,30 +300,43 @@ function createRoomReader(deliver){
     try{
       // Mutations deliver live rows directly. Scan frames at most once per
       // heartbeat while chat is busy; iframe load handlers still attach at once.
-      const batch=s.pending.splice(0,32),now=Date.now();
+      const now=Date.now();
+      if(now<s.retryAt)return;
+      clearTimeout(s.timer);s.timer=null;
+      s.next=Math.max(now-720,s.next)+240;
+      const batch=take(s,s.limit);
+      const delay=batch.length?Math.max(0,now-s.queued.get(batch[0])):0;
       let chatReady=!!batch.length;
       if(!chatReady||!s.lastScan||now-s.lastScan>=12500){
         chatReady=scan(s)||chatReady;s.lastScan=now;
       }
-      result=await deliver({type:'relay',rows:batch,chatReady,session:s.session,skipped:s.skipped});
+      result=await deliver({type:'relay',rows:batch,chatReady,session:s.session,
+        skipped:s.skipped,pending:s.pending.length,delay});
       if(s!==current)return result;
       if(result?.stop)stop();
-      else if(!result?.ok&&result?.retry){
-        // Retry a bounded batch with the same IDs. A lost acknowledgement cannot duplicate messages.
+      else if(result?.ok){
+        s.retryAt=0;
+        // Older receivers and remote connectors keep the original 32-row contract.
+        if(result.maxBatch===96||result.maxBatch===32)s.limit=result.maxBatch;
+      }else if(result?.retry){
+        // Retry the same IDs. A lost acknowledgement cannot duplicate messages.
+        if(result.reduce&&batch.length>1)s.limit=Math.ceil(batch.length/2);
+        s.retryAt=Date.now()+(result.reduce?10:4500);
+        for(const row of batch)track(s,row);
         s.pending.unshift(...batch);limitPending(s);
-      }
+      }else s.skipped+=batch.length;
     }catch{
       if(current===s)stop();
       return {ok:false,note:'扩展连接已中断，请刷新直播间后重新启用。'};
     }finally{
       s.busy=false;
-      if(s.pending.length)schedule(s,result?.ok?250:4500);
+      if(s.pending.length)schedule(s);
     }
     return result;
   }
   function start(m){
     stop();
-    const s=current={docs:new Map(),seen:new WeakMap(),changed:new Set(),pending:[],faces:new Map(),skipped:0,session:m.session,history:m.history===true};
+    const s=current={docs:new Map(),seen:new WeakMap(),changed:new Set(),pending:[],faces:new Map(),byKey:new Map(),queued:new WeakMap(),limit:32,next:0,retryAt:0,skipped:0,session:m.session,history:m.history===true};
     s.onFace=e=>{if(s===current)keepFace(s,e.detail)};
     scan(s,true);
     s.frame=e=>{if(e.target?.tagName==='IFRAME'&&s===current){scan(s,true);schedule(s)}};

@@ -9,7 +9,8 @@ const grip=icon('grip',18);
 export const inspectorUi={query:''};
 let layerFilter='';
 export function layerName(c,id){
-  const layer=c.layers[id],label=widgetInfo(c,id).label;
+  const layer=c.layers[id],label=widgetInfo(c,id)?.label;
+  if(!label)return id; // A split output may still refer to a layer from the previous scene.
   return c.layerState?.[id]?.name||(layer?label+' '+id.split('-')[1]:label);
 }
 export function layerInfo(c,id){

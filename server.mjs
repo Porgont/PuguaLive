@@ -78,6 +78,9 @@ if(!keys.stop){keys.stop=random();store(serverKeys,keys)}
 const pin=process.env.HOSHI_PASSWORD||String(randomInt(100000,1000000));
 const session=random(), peers=new Set();
 let config=openStudio(load(file,{})),version=0, messages=[];
+// Only commitConfig replaces this normalized object. One encoding serves
+// comparison, atomic writes and backups without re-encoding inactive scenes.
+let configText=JSON.stringify(config,null,2);
 // Keep the ten daily copies readable by earlier releases. Recent edits are
 // independent of the browser profile and never contain session or pairing keys.
 const dailyPattern=/^config-\d{4}-\d{2}-\d{2}\.json$/;
@@ -102,7 +105,7 @@ function saveBackup(kind){
   lastStamp=Math.max(lastStamp+1,Date.now());
   const id=daily?'config-'+day+'.json':'scene-'+lastStamp+'-'+kind+'-'+randomBytes(4).toString('hex')+'.json';
   const target=path.join(backups,id);
-  if(!daily||!fs.existsSync(target))store(target,config);
+  if(!daily||!fs.existsSync(target))writeComplete(target,configText);
   if(daily)lastBackupDay=day;
   else {lastAuto=Date.now();clearTimeout(backupTimer);backupTimer=null}
   backupIssue=false;
@@ -147,7 +150,32 @@ const board=new InteractionBoard(),plateCounter=new PlateCounter();
 const outputs=new Outputs(),stats=new SessionStats(),automation=new EventRules();
 let lastRoom='',activeFeed='',feedAt=0;
 function resetBoard(){board.reset();send('ranking',board.snapshot())}
+// New subscribers keep the latest 32 rows, just like the server. Old sources
+// still receive arrays. Clearing, re-filtering or renewing a subscription sends
+// the full list and its sequence number, never a diff against a different feed.
+let chatVersion=0,rankChanged=false;
+const corrections=new Set();
+function notifyMessages(change){
+  const seq=++chatVersion;
+  let full,partial;
+  for(const peer of peers){
+    if(peer.types&&!peer.types.has('messages'))continue;
+    if(peer.delta){
+      partial??=frame('messages',change?{seq,...change,count:messages.length}:{seq,rows:messages});
+      dispatch(peer.res,partial);
+    }else dispatch(peer.res,full??=frame('messages',messages));
+  }
+}
+function flushCorrections(){
+  if(!corrections.size)return;
+  const changes=messages.filter(m=>corrections.has(m.id));
+  const removed=changes.length===corrections.size?[]:[...corrections].filter(id=>!changes.some(m=>m.id===id));
+  corrections.clear();
+  if(rankChanged){rankChanged=false;send('ranking',board.snapshot())}
+  notifyMessages({changes,removed});
+}
 function updateChat(rows) {
+  flushCorrections();
   const live=rows.filter(m=>!blocked(m));
   stats.add(live);
   if(live.length&&config.eventRules.length)runRules(config.eventRules,live);
@@ -155,8 +183,9 @@ function updateChat(rows) {
   if(rows.length&&!accepted.length)return;
   if(board.add(accepted))send('ranking',board.snapshot());
   if(!rows.length)plateCounter.clear();
-  messages=(rows.length?messages.concat(accepted.map(row=>plateCounter.stamp(row))):[]).slice(-32);
-  send('messages',messages);
+  const append=accepted.map(row=>plateCounter.stamp(row));
+  messages=rows.length?messages.concat(append).slice(-32):[];
+  notifyMessages(append.length&&append.length<32?{append}:null);
 }
 function reviseChat(item){
   const at=messages.findIndex(m=>m.id===item.id);
@@ -164,11 +193,13 @@ function reviseChat(item){
   const revised={...messages[at],...item};
   if(blocked(revised))messages.splice(at,1);
   else{
-    messages[at]=revised;
+    messages[at]=revised;stats.revise(revised);
     // Masked guest names were never counted. The same ID cannot score twice.
-    if(board.add([revised]))send('ranking',board.snapshot());
+    if(board.add([revised]))rankChanged=true;
   }
-  send('messages',messages);
+  // A single relay batch can complete names and portraits for dozens of rows.
+  if(!corrections.size)queueMicrotask(flushCorrections);
+  corrections.add(item.id);
 }
 const frame=(event,value)=>'event: '+event+'\ndata: '+JSON.stringify(value)+'\n\n';
 function dispatch(res,bytes){
@@ -185,14 +216,40 @@ function send(event,value,onlyAdmin=false) {
   }
 }
 const music=new Music(m=>send('music',m));
+// Metrics are local to the control panel. They reflect the reader's own queue,
+// never a guessed ratio of the platform's total traffic.
+const relayQueues=new Map();
+function recordQueue(source,value,hasRows){
+  if(!value||typeof value!=='object')return;
+  const safe=(x,max)=>Number.isSafeInteger(x)&&x>=0?Math.min(x,max):0;
+  const prev=relayQueues.get(source),current=safe(value.skipped,1e9);
+  const skipped=(prev?.skipped||0)+(prev&&current>=prev.raw?current-prev.raw:current);
+  relayQueues.set(source,{raw:current,pending:safe(value.pending,1024),skipped,
+    delay:hasRows?safe(value.delay,86400000):prev?.delay??null,at:Date.now()});
+}
+function queueStatus(now){
+  return [...relayQueues].map(([source,{pending,skipped,delay,at}])=>({source,skipped,delay,at,
+    pending:now-at<45000?pending:null}));
+}
+function measuredRoom(room,options){
+  const handle=options.onBatch;
+  return roomPage(room,{...options,onBatch:batch=>{
+    if(!options.signal?.aborted)recordQueue('page',batch.queue,batch.rows.length);
+    handle(batch);
+  }});
+}
 const allowRoomBrowser=!external&&hasRoomBrowser();
 const bili=new Bili(info=>{
-  if(info.mode!=='idle'&&!stats.ended)stats.merged=bili.merged;
+  const ended=stats.ended;
+  if(info.mode!=='idle'&&!ended)stats.merged=bili.merged;
   stats.update(info);
-  if(info.mode==='idle')automation.cooldowns.clear();
-  if(info.room&&info.room!==lastRoom){lastRoom=info.room;resetBoard()}
+  if(info.mode==='idle'||stats.ended){automation.cooldowns.clear();relayQueues.clear()}
+  if(info.room&&(info.room!==lastRoom||ended&&!stats.ended)){lastRoom=info.room;resetBoard()}
   send('bili',info,true);
-},updateChat,()=>updateChat([]),allowRoomBrowser?roomPage:null,reviseChat,roomHostPortrait);
+},updateChat,()=>updateChat([]),allowRoomBrowser?measuredRoom:null,reviseChat,roomHostPortrait,(rows,merged)=>{
+  // Account for accepted messages at shutdown without firing actions after stop.
+  stats.add(rows.filter(m=>!blocked(m)));stats.merged=merged;
+});
 const shared={keys,save:()=>{fs.mkdirSync(data,{recursive:true});store(serverKeys,keys)},notify:info=>send('device',info,true)};
 const hub=external?new DeviceHub({...shared,music,bili}):null;
 const connector=external?null:new Connector(shared);
@@ -209,7 +266,7 @@ function saveData(write,media=false){
   try{
     if(media||!fs.existsSync(data))fs.mkdirSync(assets,{recursive:true});
     if(!fs.existsSync(serverKeys))store(serverKeys,keys);
-    if(media&&!fs.existsSync(file))store(file,config);
+    if(media&&!fs.existsSync(file))writeComplete(file,configText);
     return write();
   }catch(e){
     if(!e.code)throw e;
@@ -240,25 +297,26 @@ function runRules(rules,rows,sceneEvent=false){
   if(!target&&blocked===config.blocked)return;
   try{
     const previous=config;
-    commitConfig(applySettings(config,{...(target?switchScene(config,target):{}),blocked}));
+    commitConfig(applySettings(config,{...(target?switchScene(config,target):{}),blocked},{reuseBook:true}));
     if(!sceneEvent&&target)sceneRules(previous);
   }catch{send('notice','事件规则未能更新场景，请检查本地配置。',true)}
 }
 function changeConfig(patch){
   const previous=config;
-  commitConfig(applySettings(config,patch));
+  commitConfig(applySettings(config,patch,{reuseBook:true}));
   if(config.currentScene!==previous.currentScene)sceneRules(previous);
 }
 function commitConfig(changed,restore=false){
-  const same=JSON.stringify(config)===JSON.stringify(changed);
+  const encoded=JSON.stringify(changed,null,2),same=configText===encoded;
   if(!same&&!restore){
     autoBackup('daily');
     if(config.sceneBook?.length>changed.sceneBook?.length)autoBackup('auto');
   }
-  saveData(()=>{if(!same||!fs.existsSync(file))store(file,changed)});
+  saveData(()=>{if(!same||!fs.existsSync(file))writeComplete(file,encoded)});
   if(same)return;
+  flushCorrections();
   const refilter=changed.blocked!==config.blocked;
-  config=changed;version++;
+  config=changed;configText=encoded;version++;
   if(!restore)scheduleBackup();
   let editor,viewer;
   for(const peer of peers){
@@ -267,12 +325,12 @@ function commitConfig(changed,restore=false){
     dispatch(res,admin?(editor??=frame('config',{version,config})):(viewer??=frame('config',{version,config:sanitize(config)})));
     if(old&&peer.types){
       for(const k of peer.types)if(!old.has(k)&&k!=='spectrum')
-        dispatch(res,frame(k,k==='music'?music.view():k==='ranking'?board.snapshot():messages));
+        dispatch(res,frame(k,k==='music'?music.view():k==='ranking'?board.snapshot():peer.delta?{seq:chatVersion,rows:messages}:messages));
     }
   }
   if(refilter){
     deny=keywords();messages=messages.filter(m=>!blocked(m));
-    send('messages',messages);board.filter(blocked);send('ranking',board.snapshot());
+    notifyMessages();board.filter(blocked);send('ranking',board.snapshot());
   }
 }
 const heartbeat=setInterval(()=>send('clock',Date.now()),15000);
@@ -428,15 +486,19 @@ async function route(req,res){
     }
     if(!equal(req.headers['x-hoshi-bridge'],keys.relay))throw fail('转发密钥不匹配',403);
     throttle('relay',300);
-    const body=await readJSON(req),batch=chatBatch(body);
+    const body=await readJSON(req),batch=chatBatch(body,body.bridgeVersion===2?96:32);
     if(connector.active&&keys.connector?.permissions.relay){
-      await connector.forward(batch);
-      return json(res,{ok:true});
+      // A live connection may change to remote between negotiation and delivery.
+      // Preserve the 32-row device protocol and IDs across retries.
+      for(let i=0;i<Math.max(1,batch.messages.length);i+=32)
+        await connector.forward({...batch,messages:batch.messages.slice(i,i+32)});
+      return json(res,{ok:true,maxBatch:32});
     }
     const checked=body.bridgeVersion===2?await bili.matchRelay(batch):batch;
     const accepted=bili.relay({...checked,chatReady:body.chatReady});
+    recordQueue('relay',body.queue,checked.messages.length);
     const note=bili.info.supplement?(body.chatReady===false&&!accepted?'没有找到聊天区，请展开直播间聊天列表。':'正在为当前房间补收弹幕，已收到的消息会自动去重。'):bili.info.note;
-    return json(res,{ok:true,accepted,note});
+    return json(res,{ok:true,accepted,note,maxBatch:96});
   }
   if(origin&&origin!==base)throw fail('请求来源无效',403);
   if(post&&req.headers['sec-fetch-site']==='cross-site')throw fail('请从控制台操作',403);
@@ -506,7 +568,7 @@ async function route(req,res){
   if(!post&&p==='/api/events'){
     if(peers.size>50)throw fail('连接过多',429);
     const token=!isEditor&&url.searchParams.get('monitor')==='1'?outputs.start(url.searchParams.get('parts'),req.headers['user-agent']||''):'';
-    const peer={res,admin:isEditor,token,types:outputs.subscriptions(token,config)};
+    const peer={res,admin:isEditor,token,types:outputs.subscriptions(token,config),delta:url.searchParams.get('chat')==='delta'};
     res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store, no-transform',
       Connection:'keep-alive','X-Accel-Buffering':'no'});
     res.write('retry: 1800\n\n');
@@ -515,6 +577,7 @@ async function route(req,res){
     peers.add(peer);
     const state=snapshot(isEditor);
     if(token)state.pulse=token;
+    if(peer.delta)state.chatVersion=chatVersion;
     dispatch(res,frame('snapshot',state));return;
   }
   if(!admin)throw fail('此链接仅可预览',403);
@@ -522,7 +585,7 @@ async function route(req,res){
   if(!post&&p==='/api/session'){
     if(!stats.ended)stats.merged=bili.merged;
     const now=Date.now();
-    return json(res,{now,...(url.searchParams.has('summary')?stats.summary(now):stats.quality(now))});
+    return json(res,{now,...(url.searchParams.has('summary')?stats.summary(now):{...stats.quality(now),queues:queueStatus(now)})});
   }
   if(!post&&p==='/api/backups')return json(res,{items:saveData(backupIndex),issue:backupIssue});
   if(!post&&p==='/api/backup')return json(res,{config:readBackup(url.searchParams.get('id'))});

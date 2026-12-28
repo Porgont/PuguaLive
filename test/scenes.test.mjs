@@ -9,6 +9,26 @@ import {cleanProjection,projectionCSS,shadowSamples} from '../public/shadows.mjs
 import {trialEvent,CardFeed} from '../public/stream.mjs';
 import {speechText,voicePreferences} from '../public/speech.mjs';
 
+test('local edits reuse only unchanged validated inactive scenes',()=>{
+  const c=openStudio();
+  const before=structuredClone(c);
+  const edit=patch=>applySettings(c,patch,{reuseBook:true});
+  for(const patch of [{title:'Next'},{cards:true,cardLimit:1234},{widgetStyles:{clock:{alpha:48}}}]){
+    const next=edit(patch);
+    assert.equal(next.sceneBook,c.sceneBook);
+    assert.deepEqual(next,applySettings(c,patch));
+  }
+  const book=structuredClone(c.sceneBook);
+  book[1].config.cardLimit=1234;
+  book.push({id:'injected',name:'Invalid',config:{}});
+  for(const patch of [{sceneBook:book},switchScene(c,'sing'),{currentScene:'unknown'}]){
+    const next=edit(patch);
+    assert.notEqual(next.sceneBook,c.sceneBook);
+    assert.deepEqual(next,applySettings(c,patch));
+  }
+  assert.deepEqual(c,before);
+});
+
 test('fresh projects match three independent 1080p layouts, without media or active timers',()=>{
   const game=openStudio();
   assert.deepEqual(game.sceneBook.map(x=>[x.id,x.name]),[['game','游戏'],['sing','唱歌'],['chat','聊天']]);

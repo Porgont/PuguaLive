@@ -1216,9 +1216,18 @@ function readSceneBook(out,c){
   out.sceneBook=[...book.sort((a,b)=>templateIds.indexOf(a.id)-templateIds.indexOf(b.id)),...custom];
 }
 export function normalize(c={}){
+  return normalizeProject(c);
+}
+function normalizeProject(c,previous){
   const out=normalizeFields(c),saved=c?.sceneLayouts;
   out.sceneLayouts={};
-  if(Array.isArray(c?.sceneBook))readSceneBook(out,c);
+  // Only local edits to an already normalized project can share its immutable
+  // inactive scenes. Imported books and scene switches always go through validation.
+  if(previous?.sceneBook&&c.sceneBook===previous.sceneBook&&c.currentScene===previous.currentScene){
+    out.currentScene=previous.currentScene;
+    out.sceneBookVersion=2;
+    out.sceneBook=previous.sceneBook;
+  }else if(Array.isArray(c?.sceneBook))readSceneBook(out,c);
   for(const name of Object.keys(scenes)){
     if(out.sceneBook&&!Object.hasOwn(saved||{},name))continue;
     if(!out.sceneBook&&name===out.scene)continue;
@@ -1232,7 +1241,7 @@ export function normalize(c={}){
   }
   return out;
 }
-export function applySettings(c,patch={}){
+export function applySettings(c,patch={},options){
   const target=patch.scene;
   if(!c.sceneBook&&target!==c.scene&&Object.hasOwn(scenes,target)&&!Object.hasOwn(patch,'sceneLayouts')){
     const stored={...c.sceneLayouts,[c.scene]:takeLayout(c)};
@@ -1244,7 +1253,7 @@ export function applySettings(c,patch={}){
     const fresh=['rolling','lyrics','cards','timer'].filter(id=>patch[id]===true&&!c[id]&&!c.layerOrder?.includes(id));
     if(fresh.length)patch={...patch,layerOrder:[...fresh,...(c.layerOrder||[])]};
   }
-  return normalize({...c,...patch});
+  return normalizeProject({...c,...patch},options?.reuseBook?c:null);
 }
 export function copyLayout(c,source){
   if(!Object.hasOwn(scenes,source)||!c.sceneLayouts?.[source])throw Error('请选择另一个场景');

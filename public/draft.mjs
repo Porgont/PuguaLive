@@ -3,11 +3,23 @@ import {normalize,applySettings,safeText} from './core.mjs';
 import {openStudio} from './scenes.mjs';
 import {Playback} from './playback.mjs';
 import {InteractionBoard} from './widgets.mjs';
-import {mediaRefs} from './files.mjs';
+import {mediaRefs,audioRefs} from './files.mjs';
 import {PlateCounter} from './plates.mjs';
 import {mediaURL} from './stage.mjs';
 import {zipParts,fetchStudioZip} from './archive.mjs';
 const key='pugua.live.scene.v1';
+const draftRefs=c=>[...new Set([...mediaRefs(c),...audioRefs(c)])];
+// Match the local service's file names even when a WebM chime has a video MIME type.
+function audioExtension(buffer){
+  const head=String.fromCharCode(...new Uint8Array(buffer,0,Math.min(512,buffer.byteLength)));
+  if(head.length>=12){
+    if(head.startsWith('ID3')||/^\xff[\xfb\xf3\xf2\xfa]/.test(head))return 'mp3';
+    if(head.startsWith('RIFF')&&head.slice(8,12)==='WAVE')return 'wav';
+    if(head.startsWith('OggS'))return 'ogg';
+    if(head.startsWith('\x1a\x45\xdf\xa3')&&head.includes('webm'))return 'webm';
+  }
+  throw Error('仅支持 MP3、WAV、OGG 和 WebM 音频');
+}
 function openImages(){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('pugua-live',1);
@@ -39,7 +51,7 @@ export async function createDraft(){
     const path='/media/'+id;
     if(!memory[path])memory[path]=URL.createObjectURL(blob);
   }
-  for(const id of mediaRefs(config)){
+  for(const id of draftRefs(config)){
     const blob=db&&await imageDB(db,id).catch(()=>null);
     if(blob)remember(id,blob);else missing++;
   }
@@ -62,16 +74,24 @@ export async function createDraft(){
       case 'config':{
         config=applySettings(config,body.patch);
         try{localStorage.setItem(key,JSON.stringify(config));canSave=true}catch{canSave=false}
-        access.canSave=canSave&&!mediaRefs(config).some(id=>temporary.has(id)||!memory['/media/'+id]);
+        const files=draftRefs(config);
+        access.missing=files.filter(id=>!memory['/media/'+id]).length;
+        access.canSave=canSave&&!access.missing&&!files.some(id=>temporary.has(id));
         messages=filtered();
         board.filter(row=>config.blocked.toLowerCase().split(/[,，、\n]+/).some(x=>x.trim()&&row.user.toLowerCase().includes(x.trim())));
         notify('ranking',board.snapshot());notify('messages',messages);
         return {config,version:++revision};
       }
+      case 'upload-audio':
       case 'upload':{
         if(!globalThis.crypto?.subtle)throw Error('请用 HTTPS 或本地版打开，再选择素材。');
-        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',await body.arrayBuffer()));
-        const id=Array.from(hash.slice(0,16),n=>n.toString(16).padStart(2,'0')).join('')+'.'+body.type.split('/')[1].replace('jpeg','jpg');
+        const audio=path==='upload-audio';
+        if(audio&&body.size>2*1024*1024)throw Error('音频文件不能超过 2 MB。');
+        const bytes=await body.arrayBuffer();
+        const ext=audio?audioExtension(bytes):body.type.split('/')[1].replace('jpeg','jpg');
+        if(audio)body=body.slice(0,body.size,'audio/'+(ext==='mp3'?'mpeg':ext));
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+        const id=Array.from(hash.slice(0,16),n=>n.toString(16).padStart(2,'0')).join('')+'.'+ext;
         remember(id,body);
         try{if(!db)throw Error();await imageDB(db,id,body);temporary.delete(id)}
         catch{temporary.add(id)}
@@ -106,7 +126,7 @@ export async function downloadStudio(c,include,progress){
     const config=normalize(c);
     seed.push({path:'PuguaLive/data/config.json',bytes:new TextEncoder().encode(JSON.stringify(config,null,2))});
     let total=0;
-    for(const id of mediaRefs(config)){
+    for(const id of draftRefs(config)){
       const src=mediaURL('/media/'+id);
       if(!src.startsWith('blob:'))throw Error('缺少草稿素材，请重新上传，或取消勾选以下载空白本地版。');
       const bytes=new Uint8Array(await (await fetch(src)).arrayBuffer());

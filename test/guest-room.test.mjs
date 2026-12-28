@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Bili,getRoom,guestConnection,pack,fromEvent,publicMessage,historyMessage,messageForScreen,roomHostPortrait} from '../lib/bili.mjs';
+import {SessionStats} from '../lib/live-session.mjs';
 import {normalize,chatProfile} from '../public/core.mjs';
 import {chatBatch} from '../lib/device.mjs';
 import {chatContent} from '../public/stream.mjs';
@@ -378,6 +379,83 @@ test('a healthy socket can be supplemented by recent chat without replaying hist
   await tick(160);
   assert.deepEqual(received.map(r=>r.text),['相同','补到','补到']);
   assert.equal(b.info.historyCount,0);
+});
+
+test('a live burst cannot turn the previous recent list into new events',async t=>{
+  const room=[{id_str:'before',text:'旧消息',nickname:'甲'}];
+  const {b,sockets,received,tick}=fixture(t,{live:true,history:()=>ok({room})});
+  await b.switchTo({mode:'public',room:'55',history:false});
+  const ws=sockets[0];ws.auth();
+  for(let i=0;i<401;i++)ws.receive(5,chatPacket('消息'+i,'123456789012345'+i));
+  assert.equal(b.seen.has('recent:before'),false);
+  await tick(8000);await tick(150);
+  assert.equal(received.length,401);
+  room.push({id_str:'after',text:'新消息',nickname:'乙'});
+  await tick(8000);await tick(150);
+  assert.equal(received.length,402);assert.equal(received.at(-1).text,'新消息');
+});
+
+test('disconnect settles queued rows and late matches without playing them',async t=>{
+  const {b,sockets,received,tick}=fixture(t,{live:true});
+  const stats=new SessionStats(),final=[];
+  b.emit=info=>stats.update(info);
+  b.onFinalize=(rows,merged)=>{stats.add(rows);stats.merged=merged;final.push(rows.length)};
+  await b.switchTo({mode:'public',room:'55',autoSupplement:true});
+  const ws=sockets[0];ws.auth();
+  const row={key:'dm:first',text:'收到',user:'张三'};
+  b.relay({room:'97531',messages:[row]});
+  ws.receive(5,chatPacket('收到','first'));
+  await b.switchTo({mode:'idle'});await tick(800);await b.stop();
+  assert.deepEqual(received,[]);assert.deepEqual(final,[1]);
+  const s=stats.summary();
+  assert.deepEqual([s.chat,s.extra,s.merged,s.people],[1,1,1,1]);
+});
+
+test('broadcast end settles pending reports, then a new broadcast resets counts and keys',async t=>{
+  const {b,sockets,received,tick}=fixture(t,{live:true});
+  const stats=new SessionStats();
+  b.emit=info=>stats.update(info);b.onFinalize=rows=>stats.add(rows);
+  b.onClear=()=>{received.length=0};
+  await b.switchTo({mode:'public',room:'55',autoSupplement:true});
+  sockets[0].auth();sockets[0].onclose();await tick(4000);
+  const ws=sockets[1];ws.auth();
+  const relay=()=>b.relay({room:'97531',messages:[{key:'dm:repeat',text:'相同',user:'小李'}]});
+  assert.equal(relay(),1);
+  ws.receive(5,{cmd:'SEND_GIFT',data:{uname:'小李',giftName:'花',num:2}});
+  ws.receive(5,{cmd:'PREPARING'});
+  await tick(59999);
+  assert.ok(stats.ended);assert.deepEqual(received,[]);
+  assert.deepEqual([stats.chat,stats.extra,stats.gifts,stats.retries],[1,1,2,1]);
+  await tick(1);sockets.at(-1).auth();
+  assert.deepEqual([b.info.received,b.info.eventCount,b.info.supplementCount,b.info.retries],[0,0,0,0]);
+  assert.deepEqual([stats.chat,stats.extra,stats.gifts,stats.retries,stats.ended],[0,0,0,0,0]);
+  assert.equal(relay(),1);await tick(150);assert.equal(received.length,1);
+});
+
+test('name corrections count a visible sender once and never count anonymous senders',()=>{
+  const stats=new SessionStats();
+  const hidden=messageForScreen({text:'你好',user:'张***'});
+  stats.add([hidden,messageForScreen({text:'你好',user:'匿名观众'}),
+    messageForScreen({text:'你好',user:'可见名字',anonymous:true})]);
+  assert.equal(stats.summary().people,0);
+  stats.revise({...hidden,user:'历史',history:true});
+  stats.revise({...hidden,user:'张三'});stats.revise({...hidden,user:'张三',revision:2});
+  assert.equal(stats.summary().people,1);assert.equal(stats.summary().chat,3);
+});
+
+test('an open-platform retry releases its game if no usable socket is returned',async t=>{
+  const calls=[],b=new Bili(()=>{},()=>{},()=>{});
+  t.mock.timers.enable({apis:['setTimeout']});
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    calls.push([new URL(url).pathname.split('/').at(-1),JSON.parse(init.body).game_id]);
+    if(calls.length===1)return new Response('',{status:503});
+    return ok({game_info:{game_id:'game'},websocket_info:{wss_link:[]}});
+  });
+  t.after(()=>b.stop());
+  await b.switchTo({mode:'open'},{appId:'123',key:'test',secret:'test',code:'test'});
+  assert.equal(b.info.state,'retry');t.mock.timers.tick(4000);await delay(0);
+  assert.equal(b.info.state,'error');assert.equal(b.session,null);assert.equal(b.jobs.size,0);
+  assert.deepEqual(calls,[['start',undefined],['start',undefined],['end','game']]);
 });
 
 test('high-traffic bursts preserve exact id_str portrait matching and block same-source duplicates beyond the short recent window',async t=>{
